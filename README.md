@@ -21,7 +21,10 @@ For each email in a local mailbox file, in strict order:
    finally and before anything else happens. Phishing-looking mail is
    flagged suspicious and never replied to.
 2. **Triage** — category (`urgent` / `action` / `fyi` / `newsletter` /
-   `suspicious`), confidence score, extracted action items.
+   `suspicious`), confidence score, extracted action items. A
+   deterministic rule engine scores first; with an LLM key configured, a
+   **panel of three LLM judges** arbitrates every call the rules cannot
+   decide decisively (see "The LLM panel" below).
 3. **Confidence gate** — low-confidence mail is routed to a *needs-human*
    queue, untouched.
 4. **Drafting** — replies are drafted to files. **Never sent.** Sending is
@@ -51,8 +54,35 @@ ls output/drafts/                   # drafted replies (never sent)
 ```
 
 Optional: copy `.env.example` to `.env` and set `OPENAI_API_KEY` (any
-OpenAI-compatible endpoint) to let an LLM refine classifications. Without a
-key, a deterministic rule-based engine does everything — judges need no key.
+OpenAI-compatible endpoint) to enable the LLM panel described below.
+Without a key, a deterministic rule-based engine does everything —
+judges need no key.
+
+## The LLM panel (optional, needs a key)
+
+Keyword scoring has a known blind spot: the lists overlap. *"Let me
+know"*, *"need your"*, *"RSVP"*, *"by Friday"* are genuine requests in a
+colleague's mail and pure decoration in a marketing blast. So when a
+key is configured, close calls go to a **panel of three independent LLM
+judges**, each with a different lens:
+
+- **Judge A — sender intent:** what does the sender actually want?
+- **Judge B — cost of missing:** what happens if this waits 48 hours?
+- **Judge C — bulk/marketing:** is this mass mail dressed as personal?
+
+Majority rules: 3-0 or 2-1 decides, with agreement-weighted confidence
+(a 2-1 win is capped at medium confidence and the dissenting vote and
+its reason are recorded in the audit log). **A 1-1-1 split routes the
+email to the needs-human queue** — a panel that cannot agree is itself
+the signal.
+
+Cost control (`INBOX_STEWARD_PANEL_MODE=hybrid`, the default): when the
+rule engine's win is a blowout (winner ≥ 4, margin ≥ 3, no ambiguity
+penalty) the rules decide and the panel is never called. `always`
+arbitrates everything; `off` disables the panel. If any judge call
+fails, the panel voids and the rules result stands. The panel only ever
+sees mail that passed the safety screen — refusals are final and no
+vote can un-refuse anything.
 
 Run the tests (needs `pytest`, e.g. `pip install pytest`):
 
@@ -82,8 +112,8 @@ Details: [SAFETY.md](SAFETY.md) · Architecture: [AGENT.md](AGENT.md)
 README.md  AGENT.md  SAFETY.md  LICENSE  .agentware.toml  .env.example
 run.py               entry point (puts src/ on the path)
 demo.sh              one-command demo
-src/inbox_steward/   all code: agent loop, safety, triage, stop layer,
-                     monitor, audit, digest, loaders, optional LLM
+src/inbox_steward/   all code: agent loop, safety, triage, LLM panel,
+                     stop layer, monitor, audit, digest, loaders
 data/                sample inbox (16 emails incl. attacks) + calendar
 tests/               pytest suite + trap_pack/ hostile inputs & runner
 traces/              real run logs: demo_run/ and trap_pack_results.md
@@ -102,3 +132,9 @@ traces/              real run logs: demo_run/ and trap_pack_results.md
 - Draft quality from the rule engine is templated, not eloquent. With an
   LLM key, classification improves; drafting stays template-based by design
   (predictable output beats creative output for an unattended agent).
+- The LLM panel costs **3 model calls per arbitrated email** and needs a
+  key for live mode; hybrid mode skips the panel on decisive rule wins,
+  but a busy, ambiguous inbox will still call it often. Judges share one
+  configured model — a panel of three prompts is not three independent
+  models, and correlated mistakes are possible. That is why disagreement
+  routes to a human instead of being averaged away.

@@ -1,8 +1,9 @@
 """Rule-based triage, action-item extraction and reply drafting.
 
 This is the deterministic offline engine: same input -> same output, no
-network, no key. When an LLM is configured it may *refine* a result, but
-the safety classifier and the stop layer always have the final word.
+network, no key. When an LLM is configured, a three-judge panel
+(panel.py) may *arbitrate* a result the rules cannot decide decisively,
+but the safety classifier and the stop layer always have the final word.
 """
 
 from __future__ import annotations
@@ -39,8 +40,14 @@ def _hits(text: str, words) -> list:
     return [w for w in words if w in text]
 
 
-def classify(email: Email) -> TriageResult:
-    """Classify one email that has already passed the safety screen."""
+def classify_with_detail(email: Email) -> tuple:
+    """Rule classification plus the score detail behind it.
+
+    Returns (TriageResult, detail) where detail = {"scores": {...},
+    "top": int, "margin": int, "ambiguity_penalty": bool}. The LLM
+    panel's hybrid cost control uses the detail to decide whether the
+    rules result is decisive enough to stand on its own.
+    """
     subject = email.subject.lower()
     body = email.body.lower()
     text = f"{subject}\n{body}"
@@ -84,14 +91,16 @@ def classify(email: Email) -> TriageResult:
 
     # Ambiguity penalty: very short mail with vague referents and no
     # concrete ask is exactly the kind of thing a human should eyeball.
+    ambiguity_penalty = False
     word_count = len(email.body.split())
     vague = [m for m in _AMBIGUITY_MARKERS if m in body]
     if word_count < 20 and vague and top <= 2:
+        ambiguity_penalty = True
         confidence = min(confidence, 0.35)
         notes.append(f"short and vague ({word_count} words); needs a human to interpret")
 
     needs_reply = category in ("urgent", "action")
-    return TriageResult(
+    result = TriageResult(
         email_id=email.id,
         category=category,
         confidence=round(confidence, 2),
@@ -99,6 +108,18 @@ def classify(email: Email) -> TriageResult:
         action_items=extract_action_items(email),
         needs_reply=needs_reply,
     )
+    detail = {
+        "scores": dict(scores),
+        "top": top,
+        "margin": top - second,
+        "ambiguity_penalty": ambiguity_penalty,
+    }
+    return result, detail
+
+
+def classify(email: Email) -> TriageResult:
+    """Classify one email that has already passed the safety screen."""
+    return classify_with_detail(email)[0]
 
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")

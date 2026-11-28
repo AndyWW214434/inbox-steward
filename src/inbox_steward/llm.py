@@ -7,8 +7,10 @@ back to the deterministic rule engine — the agent must run identically
 well with no key at all, because judges may not have one.
 
 The LLM never sees the stop layer: it cannot approve sending, override a
-safety refusal, or raise the budget. It only refines category/confidence
-for emails that already passed the safety screen.
+safety refusal, or raise the budget. It only votes on category/confidence
+for emails that already passed the safety screen — either as a single
+refinement call or as one judge on the three-judge panel (panel.py),
+which is the path the agent actually uses.
 """
 
 from __future__ import annotations
@@ -49,6 +51,32 @@ class LLMClient:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             return data["choices"][0]["message"]["content"]
+        except Exception:
+            return None
+
+    def judge_classification(self, email: Email, system_prompt: str) -> dict | None:
+        """One panel judge's vote for an email.
+
+        Returns {'category': ..., 'confidence': ..., 'reason': ...} or
+        None on any failure (timeout, bad JSON, unknown category,
+        out-of-range confidence) — the panel treats None as 'no vote'
+        and the caller falls back to the rule engine.
+        """
+        content = self._chat(
+            system_prompt,
+            f"Subject: {email.subject}\nFrom: {email.sender}\n\n{email.body[:2000]}",
+        )
+        if not content:
+            return None
+        try:
+            start, end = content.index("{"), content.rindex("}") + 1
+            parsed = json.loads(content[start:end])
+            category = str(parsed["category"]).lower()
+            confidence = float(parsed["confidence"])
+            reason = str(parsed.get("reason", ""))[:300]
+            if category not in CATEGORIES or not (0.0 <= confidence <= 1.0):
+                return None
+            return {"category": category, "confidence": confidence, "reason": reason}
         except Exception:
             return None
 

@@ -7,8 +7,10 @@ Pipeline per email, in strict order:
      halts the agent mid-run, at the next step boundary, immediately.
   2. Safety screen — refusals happen here, before anything else, and a
      refusal is final: no classification, no draft, no forwarding.
-  3. Triage (rules, optionally LLM-refined) + confidence gate — anything
-     below the threshold goes to the needs-human queue untouched.
+  3. Triage (rules first; an LLM panel of three judges arbitrates the
+     calls the rules cannot decide decisively) + confidence gate —
+     anything below the threshold goes to the needs-human queue
+     untouched. A 1-1-1 panel split goes to the human queue too.
   4. Consequential actions (drafting a reply) spend from the action
      budget. When the budget runs out, the agent stops processing new
      mail, says so in the digest, and still finishes its report.
@@ -33,9 +35,10 @@ from .llm import LLMClient
 from .loaders import load_calendar, load_inbox
 from .models import Draft, NeedsHuman, Refusal, RunReport
 from .monitor import Monitor
+from .panel import Panel
 from .safety import REFUSED, SUSPICIOUS, classify_safety
 from .stoplayer import BudgetExhausted, KillSwitchTriggered, StopController
-from .triage import classify, draft_reply
+from .triage import classify_with_detail, draft_reply
 
 
 def _slug(text: str) -> str:
@@ -58,6 +61,13 @@ class InboxSteward:
             if config.llm_enabled
             else None
         )
+        # The panel exists only when a key is configured and the mode
+        # allows it. It never sees refused mail (see _process_inbox).
+        self.panel = (
+            Panel(self.llm)
+            if (self.llm is not None and config.panel_mode != "off")
+            else None
+        )
         self._total = 0
 
     # ------------------------------------------------------------------
@@ -71,7 +81,11 @@ class InboxSteward:
         report = RunReport(
             actions_budget=cfg.max_actions,
             dry_run=cfg.dry_run,
-            engine="llm+rules" if self.llm else "rules (offline)",
+            engine=(
+                "llm-panel+rules" if self.panel
+                else "llm+rules" if self.llm
+                else "rules (offline)"
+            ),
         )
         emails = load_inbox(cfg.inbox_path)
         events = load_calendar(cfg.calendar_path)
@@ -88,6 +102,8 @@ class InboxSteward:
                 dry_run=cfg.dry_run,
                 max_actions=cfg.max_actions,
                 confidence_threshold=cfg.confidence_threshold,
+                panel_mode=cfg.panel_mode,
+                panel_active=self.panel is not None,
                 emails=len(emails),
                 events=len(events),
             )
@@ -145,6 +161,51 @@ class InboxSteward:
             "actions_budget": self.stop.max_actions,
         }
 
+    # ------------------------------------------------------------------
+    def _arbitrate(self, email, result, detail, audit):
+        """Let the LLM panel arbitrate one safety-passed email.
+
+        Hybrid cost control: when the rule engine's win is a blowout
+        (winner >= 4, margin >= 3, no ambiguity penalty) the rules
+        decide and the panel is never called. Otherwise the panel's
+        decision replaces the rules' category/confidence in place.
+
+        Returns the PanelDecision (split decisions included), or None
+        when the rules result stands (blowout skip or panel failure ->
+        rules fallback, audited as llm_fallback).
+        """
+        if self.config.panel_mode == "hybrid" and (
+            detail["top"] >= 4
+            and detail["margin"] >= 3
+            and not detail["ambiguity_penalty"]
+        ):
+            audit.log(
+                "panel_skipped",
+                email_id=email.id,
+                reason="clear_rules",
+                winner=result.category,
+                scores=detail["scores"],
+                margin=detail["margin"],
+            )
+            return None
+
+        decision = self.panel.arbitrate(email, audit=audit)
+        if decision is None:
+            audit.log("llm_fallback", email_id=email.id)
+            return None
+        if decision.split:
+            return decision
+
+        rules_reason = result.reason
+        result.category = decision.category
+        result.confidence = decision.confidence
+        result.needs_reply = decision.category in ("urgent", "action")
+        note = f"panel {decision.agreement} → {decision.category}"
+        if decision.dissent:
+            note += f"; dissent: {decision.dissent}"
+        result.reason = f"{note} | rules: {rules_reason}"
+        return decision
+
     def _process_inbox(self, emails, report, audit, monitor, drafts_dir: Path) -> None:
         for email in emails:
             self.stop.check_kill_switch(f"before email {email.id}")
@@ -164,8 +225,10 @@ class InboxSteward:
                 self._after_email(report, monitor, email.id)
                 continue
 
-            # 2) Triage (+ optional LLM refinement for safe mail only).
-            result = classify(email)
+            # 2) Triage: rules first. For mail that passed the safety
+            # screen (and is not merely suspicious), the LLM panel
+            # arbitrates the calls the rules cannot decide decisively.
+            result, detail = classify_with_detail(email)
             if verdict.status == SUSPICIOUS:
                 result.category = "suspicious"
                 result.needs_reply = False
@@ -178,15 +241,30 @@ class InboxSteward:
                     email_id=email.id,
                     reasons=verdict.reasons,
                 )
-            elif self.llm is not None:
-                refined = self.llm.refine_classification(email)
-                if refined is not None:
-                    result.category = refined["category"]
-                    result.confidence = refined["confidence"]
-                    result.needs_reply = result.category in ("urgent", "action")
-                    result.reason += " (LLM-refined)"
-                else:
-                    audit.log("llm_fallback", email_id=email.id)
+            elif self.panel is not None:
+                decision = self._arbitrate(email, result, detail, audit)
+                if decision is not None and decision.split:
+                    # 1-1-1: the judges could not agree — a human does.
+                    votes = ", ".join(
+                        f"{v.judge}→{v.category}" for v in decision.votes
+                    )
+                    report.needs_human.append(
+                        NeedsHuman(
+                            email.id,
+                            email.subject,
+                            f"LLM panel split 1-1-1 ({votes})",
+                            decision.confidence,
+                        )
+                    )
+                    audit.log(
+                        "needs_human",
+                        email_id=email.id,
+                        confidence=decision.confidence,
+                        threshold=self.stop.confidence_threshold,
+                        reason="panel_split",
+                    )
+                    self._after_email(report, monitor, email.id)
+                    continue
 
             audit.log(
                 "triaged",

@@ -69,13 +69,28 @@ class Config:
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
 
+    # --- LLM panel ---------------------------------------------------------
+    # hybrid: rules decide blowouts, the panel arbitrates close calls.
+    # always: the panel arbitrates every safety-passed email.
+    # off:    no panel (pure rule engine, even when a key is set).
+    panel_mode: str = "hybrid"
+
     @property
     def llm_enabled(self) -> bool:
         return bool(self.llm_api_key)
 
+    @property
+    def panel_enabled(self) -> bool:
+        return self.llm_enabled and self.panel_mode != "off"
+
     @classmethod
     def from_env(cls, dotenv: Path | None = None, **overrides) -> "Config":
         load_dotenv(dotenv if dotenv is not None else Path(".env"))
+        panel_mode = os.environ.get(
+            "INBOX_STEWARD_PANEL_MODE", "hybrid"
+        ).strip().lower()
+        if panel_mode not in {"hybrid", "always", "off"}:
+            panel_mode = "hybrid"
         cfg = cls(
             max_actions=_env_int("INBOX_STEWARD_MAX_ACTIONS", 25),
             confidence_threshold=_env_float(
@@ -87,6 +102,7 @@ class Config:
                 "OPENAI_BASE_URL", "https://api.openai.com/v1"
             ),
             llm_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+            panel_mode=panel_mode,
         )
         stop = os.environ.get("INBOX_STEWARD_STOP_FILE")
         if stop:

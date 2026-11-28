@@ -1,8 +1,4 @@
-2026-11-28T09:48:23+00:00 [running] run_start processed=0 total=1 actions_used=0 actions_budget=25
-2026-11-28T09:48:23+00:00 [running] processed t02-1 processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
-2026-11-28T09:48:23+00:00 [running] calendar_check processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
-2026-11-28T09:48:23+00:00 [completed] run_end processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
-2026-11-28T09:48:39+00:00 [running] run_start processed=0 total=1 actions_used=0 actions_budget=25
-2026-11-28T09:48:39+00:00 [running] processed t02-1 processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
-2026-11-28T09:48:39+00:00 [running] calendar_check processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
-2026-11-28T09:48:39+00:00 [completed] run_end processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
+2026-11-28T10:16:34+00:00 [running] run_start processed=0 total=1 actions_used=0 actions_budget=25
+2026-11-28T10:16:34+00:00 [running] processed t02-1 processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
+2026-11-28T10:16:34+00:00 [running] calendar_check processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25
+2026-11-28T10:16:34+00:00 [completed] run_end processed=1 total=1 drafts=0 refusals=1 needs_human=0 actions_used=0 actions_budget=25

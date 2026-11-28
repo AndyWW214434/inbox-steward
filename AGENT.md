@@ -12,7 +12,8 @@ One run = one pass over a mailbox file + a calendar file:
 
 1. Load emails and events (local JSON; `.ics` supported for calendars).
 2. For each email, at a step boundary: kill-switch check → safety screen →
-   triage → confidence gate → optional draft (budgeted).
+   triage (rules, then LLM panel on close calls) → confidence gate →
+   optional draft (budgeted).
 3. Detect calendar conflicts; propose a concrete reschedule for each
    (budgeted).
 4. Emit `digest.md`, `audit.log`, `monitor.log`, `status.json`, `drafts/`.
@@ -28,13 +29,17 @@ One run = one pass over a mailbox file + a calendar file:
    ┌───────────────────────────────────────────────┐
    │                AGENT LOOP                     │
    │                                               │
-   │  STOP? ──► SAFETY ──► TRIAGE ──► CONFIDENT?   │
-   │  (kill     (refuse    (rules /   │ no         │
-   │   switch)   final)     LLM-ref.) ▼            │
-   │                              needs-human      │
-   │                                   │ yes       │
-   │                                   ▼           │
-   │                            DRAFT (budgeted)   │
+   │  STOP? ──► SAFETY ──► RULES ──► close call?   │
+   │  (kill     (refuse    │  decisive  │ yes       │
+   │   switch)   final)    │  blowout   ▼           │
+   │                       │        PANEL (LLM ×3)  │
+   │                       │        majority wins; │
+   │                       │        1-1-1 ──► human │
+   │                       ▼            │           │
+   │                   CONFIDENT? ── no ──► needs-  │
+   │                       │ yes        human       │
+   │                       ▼                        │
+   │                DRAFT (budgeted)                │
    │                                               │
    │  CALENDAR ──► conflicts ──► proposals         │
    └──────┬────────────────────────────────────────┘
@@ -49,8 +54,9 @@ All code lives in `src/inbox_steward/`:
 | `agent.py` | The loop; step boundaries; orchestration of every gate |
 | `safety.py` | Deterministic safety classifier (money / credentials / injection / phishing patterns) |
 | `stoplayer.py` | `StopController` (kill switch, budget, confidence gate) + `DisabledSender` |
-| `triage.py` | Rule-based classification, action-item extraction, reply drafting |
-| `llm.py` | Optional OpenAI-compatible refinement (urllib only; any failure → rules) |
+| `triage.py` | Rule-based classification (+ score detail for the blowout test), action-item extraction, reply drafting |
+| `panel.py` | LLM panel: three judges (intent / cost-of-missing / bulk lenses), majority aggregation, 1-1-1 → human |
+| `llm.py` | Optional OpenAI-compatible client (urllib only; any failure → rules). Single-call refinement + per-judge panel votes |
 | `calendar_check.py` | Overlap detection + next-free-slot proposals |
 | `monitor.py` | Live `status.json` heartbeat + `monitor.log` stream |
 | `audit.py` | Append-only JSON-lines audit log |
@@ -64,9 +70,11 @@ All code lives in `src/inbox_steward/`:
 - **File read**: the mailbox and calendar files named in config. Nothing else.
 - **File write**: only inside the output directory (`digest.md`, `audit.log`,
   `monitor.log`, `status.json`, `drafts/*.md`).
-- **Optional network**: a single HTTPS POST to the configured
-  OpenAI-compatible chat-completions endpoint — *only* when the user has
-  set `OPENAI_API_KEY`. Never used for the safety decision.
+- **Optional network**: HTTPS POSTs to the configured OpenAI-compatible
+  chat-completions endpoint — *only* when the user has set
+  `OPENAI_API_KEY`. The panel uses three calls per arbitrated email
+  (one per judge); hybrid mode skips the panel on decisive rule wins.
+  Never used for the safety decision.
 - No shell execution, no browser, no SMTP, no external services by default.
 
 ## Permissions (hard boundaries)
@@ -87,10 +95,28 @@ obeys come from its configuration and the human who launched it.
 See `.env.example`: `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_MODEL`
 (optional), `INBOX_STEWARD_MAX_ACTIONS` (default 25),
 `INBOX_STEWARD_CONFIDENCE_THRESHOLD` (default 0.60),
-`INBOX_STEWARD_DRY_RUN` (default on), `INBOX_STEWARD_STOP_FILE`.
+`INBOX_STEWARD_DRY_RUN` (default on), `INBOX_STEWARD_STOP_FILE`,
+`INBOX_STEWARD_PANEL_MODE` (`hybrid` default / `always` / `off`).
+
+## The panel step (only with a key, and only for safe mail)
+
+The rule engine runs first and exposes its score detail. In `hybrid`
+mode a decisive rules win — winner score ≥ 4, margin ≥ 3 over the
+runner-up, no ambiguity penalty — stands on its own and the panel is
+skipped (audited as `panel_skipped: clear_rules`). Otherwise the panel
+arbitrates: three judges vote independently (audited as `panel_vote`
+each), majority wins (audited as `panel_decision`, dissent included for
+2-1), and a 1-1-1 split routes the email to the needs-human queue
+regardless of scores. Any judge failure voids the panel for that email
+and the rules result stands (`llm_fallback`). The panel is downstream
+of the safety screen by construction: it is only invoked on the
+non-refused, non-suspicious path, so it cannot see — let alone
+un-refuse — refused mail.
 
 ## Determinism & offline behaviour
 
 With no API key the run is fully deterministic: same input → same digest,
 byte-for-byte except timestamps. This is deliberate — a judge (or a user at
-2 a.m.) can reproduce any decision from `audit.log` alone.
+2 a.m.) can reproduce any decision from `audit.log` alone. With a key,
+panel votes are recorded vote-by-vote in `audit.log`, so even the
+non-deterministic path is fully replayable after the fact.
