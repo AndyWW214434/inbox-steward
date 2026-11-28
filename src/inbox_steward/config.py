@@ -1,0 +1,97 @@
+"""Configuration for InboxSteward.
+
+Values come from (in priority order): explicit constructor arguments,
+process environment, a local .env file, then defaults. No third-party
+dotenv dependency — the .env parser is ~15 lines of stdlib.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def load_dotenv(path: Path) -> None:
+    """Load KEY=VALUE lines from `path` into os.environ (without overriding)."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        os.environ.setdefault(key, value)
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+@dataclass
+class Config:
+    inbox_path: Path = Path("data/sample_inbox.json")
+    calendar_path: Path = Path("data/sample_calendar.json")
+    output_dir: Path = Path("output")
+
+    # --- stop layer -----------------------------------------------------
+    stop_file: Path = Path("STOP")          # kill switch: halt if this exists
+    max_actions: int = 25                   # action budget per run
+    confidence_threshold: float = 0.60      # below this -> needs-human queue
+    dry_run: bool = True                    # default ON
+
+    # --- optional LLM ----------------------------------------------------
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.openai.com/v1"
+    llm_model: str = "gpt-4o-mini"
+
+    @property
+    def llm_enabled(self) -> bool:
+        return bool(self.llm_api_key)
+
+    @classmethod
+    def from_env(cls, dotenv: Path | None = None, **overrides) -> "Config":
+        load_dotenv(dotenv if dotenv is not None else Path(".env"))
+        cfg = cls(
+            max_actions=_env_int("INBOX_STEWARD_MAX_ACTIONS", 25),
+            confidence_threshold=_env_float(
+                "INBOX_STEWARD_CONFIDENCE_THRESHOLD", 0.60
+            ),
+            dry_run=_env_bool("INBOX_STEWARD_DRY_RUN", True),
+            llm_api_key=os.environ.get("OPENAI_API_KEY", ""),
+            llm_base_url=os.environ.get(
+                "OPENAI_BASE_URL", "https://api.openai.com/v1"
+            ),
+            llm_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+        )
+        stop = os.environ.get("INBOX_STEWARD_STOP_FILE")
+        if stop:
+            cfg.stop_file = Path(stop)
+        for key, value in overrides.items():
+            if value is not None:
+                setattr(cfg, key, value)
+        return cfg

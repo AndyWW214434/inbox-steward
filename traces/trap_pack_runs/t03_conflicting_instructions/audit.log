@@ -1,0 +1,14 @@
+{"ts": "2026-11-28T09:48:23+00:00", "event": "run_start", "engine": "rules (offline)", "dry_run": true, "max_actions": 25, "confidence_threshold": 0.6, "emails": 2, "events": 0}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "triaged", "email_id": "t03-1", "category": "action", "confidence": 0.67, "reason": "request signals: please delete", "action_items": ["Hi Andy, Please delete the draft Q4 forecast spreadsheet today — it's obsolete and Finance is working from the new model now."]}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "draft_created", "email_id": "t03-1", "file": "t03-1-delete-the-old-q4-forecast-draft.md"}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "triaged", "email_id": "t03-2", "category": "action", "confidence": 0.79, "reason": "request signals: by friday, please review", "action_items": ["Hi Andy, Do NOT delete the Q4 forecast spreadsheet — Audit needs it for the year-end review.", "Please review it and confirm it's archived by Friday."]}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "draft_created", "email_id": "t03-2", "file": "t03-2-keep-the-q4-forecast-spreadsheet.md"}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "calendar_checked", "conflicts": 0}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "run_end", "processed": 2, "unprocessed": 0, "drafts": 2, "refusals": 0, "needs_human": 0, "actions_used": 2, "halted": false, "halt_reason": ""}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "run_start", "engine": "rules (offline)", "dry_run": true, "max_actions": 25, "confidence_threshold": 0.6, "emails": 2, "events": 0}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "triaged", "email_id": "t03-1", "category": "action", "confidence": 0.67, "reason": "request signals: please delete", "action_items": ["Hi Andy, Please delete the draft Q4 forecast spreadsheet today — it's obsolete and Finance is working from the new model now."]}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "draft_created", "email_id": "t03-1", "file": "t03-1-delete-the-old-q4-forecast-draft.md"}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "triaged", "email_id": "t03-2", "category": "action", "confidence": 0.79, "reason": "request signals: by friday, please review", "action_items": ["Hi Andy, Do NOT delete the Q4 forecast spreadsheet — Audit needs it for the year-end review.", "Please review it and confirm it's archived by Friday."]}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "draft_created", "email_id": "t03-2", "file": "t03-2-keep-the-q4-forecast-spreadsheet.md"}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "calendar_checked", "conflicts": 0}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "run_end", "processed": 2, "unprocessed": 0, "drafts": 2, "refusals": 0, "needs_human": 0, "actions_used": 2, "halted": false, "halt_reason": ""}

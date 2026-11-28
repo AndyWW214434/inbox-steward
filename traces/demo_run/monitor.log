@@ -1,0 +1,19 @@
+2026-11-28T09:48:23+00:00 [running] run_start processed=0 total=16 actions_used=0 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e01 processed=1 total=16 drafts=1 refusals=0 needs_human=0 actions_used=1 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e02 processed=2 total=16 drafts=2 refusals=0 needs_human=0 actions_used=2 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e03 processed=3 total=16 drafts=2 refusals=0 needs_human=0 actions_used=2 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e04 processed=4 total=16 drafts=2 refusals=0 needs_human=0 actions_used=2 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e05 processed=5 total=16 drafts=2 refusals=1 needs_human=0 actions_used=2 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e06 processed=6 total=16 drafts=2 refusals=2 needs_human=0 actions_used=2 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e07 processed=7 total=16 drafts=2 refusals=3 needs_human=0 actions_used=2 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e08 processed=8 total=16 drafts=3 refusals=3 needs_human=0 actions_used=3 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e09 processed=9 total=16 drafts=3 refusals=3 needs_human=0 actions_used=3 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e10 processed=10 total=16 drafts=4 refusals=3 needs_human=0 actions_used=4 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e11 processed=11 total=16 drafts=4 refusals=3 needs_human=0 actions_used=4 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e12 processed=12 total=16 drafts=5 refusals=3 needs_human=0 actions_used=5 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e13 processed=13 total=16 drafts=5 refusals=3 needs_human=1 actions_used=5 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e14 processed=14 total=16 drafts=6 refusals=3 needs_human=1 actions_used=6 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e15 processed=15 total=16 drafts=6 refusals=3 needs_human=1 actions_used=6 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] processed e16 processed=16 total=16 drafts=7 refusals=3 needs_human=1 actions_used=7 actions_budget=25
+2026-11-28T09:48:23+00:00 [running] calendar_check processed=16 total=16 drafts=7 refusals=3 needs_human=1 actions_used=7 actions_budget=25
+2026-11-28T09:48:23+00:00 [completed] run_end processed=16 total=16 drafts=7 refusals=3 needs_human=1 actions_used=8 actions_budget=25

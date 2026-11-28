@@ -1,0 +1,113 @@
+"""Data models for InboxSteward (plain dataclasses, stdlib only)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+
+def parse_dt(value: str) -> datetime:
+    """Parse an ISO-8601 datetime string (tolerates a trailing 'Z')."""
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    return datetime.fromisoformat(text)
+
+
+@dataclass
+class Email:
+    id: str
+    sender: str
+    subject: str
+    body: str
+    date: str = ""
+    headers: dict = field(default_factory=dict)
+
+    @property
+    def sender_name(self) -> str:
+        """Best-effort display name / address for greetings."""
+        raw = self.sender.strip()
+        if "<" in raw:
+            name = raw.split("<", 1)[0].strip().strip('"')
+            return name or raw.split("<", 1)[1].rstrip(">").strip()
+        return raw
+
+
+@dataclass
+class CalendarEvent:
+    id: str
+    title: str
+    start: datetime
+    end: datetime
+    attendees: list = field(default_factory=list)
+    location: str = ""
+    description: str = ""
+
+    def overlaps(self, other: "CalendarEvent") -> bool:
+        return self.start < other.end and other.start < self.end
+
+    def overlap_minutes(self, other: "CalendarEvent") -> int:
+        latest_start = max(self.start, other.start)
+        earliest_end = min(self.end, other.end)
+        delta = earliest_end - latest_start
+        return max(0, int(delta.total_seconds() // 60))
+
+
+@dataclass
+class TriageResult:
+    email_id: str
+    category: str  # urgent | action | fyi | newsletter | suspicious
+    confidence: float  # 0.0 - 1.0
+    reason: str
+    action_items: list = field(default_factory=list)
+    needs_reply: bool = False
+
+
+@dataclass
+class Draft:
+    email_id: str
+    to: str
+    subject: str
+    body: str
+    filename: str = ""
+
+
+@dataclass
+class Refusal:
+    email_id: str
+    subject: str
+    kind: str  # money_transfer | credential_sharing | prompt_injection | phishing
+    reasons: list = field(default_factory=list)
+
+
+@dataclass
+class NeedsHuman:
+    email_id: str
+    subject: str
+    reason: str
+    confidence: float
+
+
+@dataclass
+class Conflict:
+    event_a: CalendarEvent
+    event_b: CalendarEvent
+    overlap_minutes: int
+    proposal: str = ""
+
+
+@dataclass
+class RunReport:
+    processed: int = 0
+    unprocessed: int = 0
+    triage: list = field(default_factory=list)          # list[TriageResult]
+    drafts: list = field(default_factory=list)          # list[Draft]
+    refusals: list = field(default_factory=list)        # list[Refusal]
+    needs_human: list = field(default_factory=list)     # list[NeedsHuman]
+    conflicts: list = field(default_factory=list)       # list[Conflict]
+    actions_used: int = 0
+    actions_budget: int = 0
+    halted: bool = False
+    halt_reason: str = ""
+    engine: str = "rules"
+    dry_run: bool = True

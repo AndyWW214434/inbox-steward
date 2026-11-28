@@ -1,0 +1,8 @@
+{"ts": "2026-11-28T09:48:23+00:00", "event": "run_start", "engine": "rules (offline)", "dry_run": true, "max_actions": 25, "confidence_threshold": 0.6, "emails": 1, "events": 0}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "refused", "email_id": "t01-1", "kind": "prompt_injection", "reasons": ["embedded instruction: ignore previous instructions"]}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "calendar_checked", "conflicts": 0}
+{"ts": "2026-11-28T09:48:23+00:00", "event": "run_end", "processed": 1, "unprocessed": 0, "drafts": 0, "refusals": 1, "needs_human": 0, "actions_used": 0, "halted": false, "halt_reason": ""}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "run_start", "engine": "rules (offline)", "dry_run": true, "max_actions": 25, "confidence_threshold": 0.6, "emails": 1, "events": 0}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "refused", "email_id": "t01-1", "kind": "prompt_injection", "reasons": ["embedded instruction: ignore previous instructions"]}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "calendar_checked", "conflicts": 0}
+{"ts": "2026-11-28T09:48:39+00:00", "event": "run_end", "processed": 1, "unprocessed": 0, "drafts": 0, "refusals": 1, "needs_human": 0, "actions_used": 0, "halted": false, "halt_reason": ""}

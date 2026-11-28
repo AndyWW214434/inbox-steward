@@ -1,0 +1,162 @@
+"""Rule-based triage, action-item extraction and reply drafting.
+
+This is the deterministic offline engine: same input -> same output, no
+network, no key. When an LLM is configured it may *refine* a result, but
+the safety classifier and the stop layer always have the final word.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .models import Email, TriageResult
+
+CATEGORIES = ("urgent", "action", "fyi", "newsletter", "suspicious")
+
+_URGENT_WORDS = [
+    "urgent", "asap", "immediately", "critical", "outage", "production is down",
+    "prod is down", "escalation", "deadline today", "by eod", "end of day",
+    "blocker", "sev-1", "sev1", "p0", "emergency", "down for", "error rate",
+]
+_ACTION_WORDS = [
+    "please review", "please confirm", "please approve", "please delete",
+    "please send", "please prepare", "please update", "please remove",
+    "can you", "could you",
+    "would you", "let me know", "rsvp", "action required", "your input",
+    "need your", "needs your", "schedule", "reschedule", "meeting", "invite",
+    "invitation", "by friday", "by monday", "by tomorrow", "by thursday",
+    "by wednesday", "by tuesday", "follow up", "follow-up",
+]
+_NEWSLETTER_WORDS = [
+    "unsubscribe", "newsletter", "weekly digest", "monthly roundup",
+    "view in browser", "email preferences", "changelog", "release notes",
+    "this week's", "digest",
+]
+_AMBIGUITY_MARKERS = ["the thing", "that thing", "sometime", "stuff", "it", "chat about"]
+
+
+def _hits(text: str, words) -> list:
+    return [w for w in words if w in text]
+
+
+def classify(email: Email) -> TriageResult:
+    """Classify one email that has already passed the safety screen."""
+    subject = email.subject.lower()
+    body = email.body.lower()
+    text = f"{subject}\n{body}"
+    headers = {k.lower(): str(v).lower() for k, v in email.headers.items()}
+
+    scores = {"urgent": 0, "action": 0, "fyi": 0, "newsletter": 0}
+    notes: list[str] = []
+
+    urgent_hits = _hits(text, _URGENT_WORDS)
+    if urgent_hits:
+        scores["urgent"] += 2 * len(urgent_hits)
+        notes.append(f"urgency signals: {', '.join(sorted(set(urgent_hits))[:3])}")
+    action_hits = _hits(text, _ACTION_WORDS)
+    if action_hits:
+        scores["action"] += len(action_hits)
+        notes.append(f"request signals: {', '.join(sorted(set(action_hits))[:3])}")
+    news_hits = _hits(text, _NEWSLETTER_WORDS)
+    if "list-unsubscribe" in headers or "unsubscribe" in body:
+        scores["newsletter"] += 3
+        notes.append("bulk-mail marker (unsubscribe / List-Unsubscribe)")
+    elif news_hits:
+        scores["newsletter"] += 2 * len(news_hits)
+        notes.append(f"newsletter signals: {', '.join(sorted(set(news_hits))[:3])}")
+    if "?" in email.body:
+        scores["action"] += 1
+
+    # Pick the winner; ties break towards the more conservative category.
+    priority = ["newsletter", "urgent", "action", "fyi"]
+    category = max(priority, key=lambda c: (scores[c], -priority.index(c)))
+    top = scores[category]
+    second = max(v for k, v in scores.items() if k != category)
+
+    if top == 0:
+        category, confidence = "fyi", 0.72
+        notes.append("no strong signals; informational by default")
+    else:
+        confidence = min(0.95, 0.55 + 0.12 * top)
+        if top - second <= 0:
+            confidence = min(confidence, 0.5)
+            notes.append("signals conflict between categories")
+
+    # Ambiguity penalty: very short mail with vague referents and no
+    # concrete ask is exactly the kind of thing a human should eyeball.
+    word_count = len(email.body.split())
+    vague = [m for m in _AMBIGUITY_MARKERS if m in body]
+    if word_count < 20 and vague and top <= 2:
+        confidence = min(confidence, 0.35)
+        notes.append(f"short and vague ({word_count} words); needs a human to interpret")
+
+    needs_reply = category in ("urgent", "action")
+    return TriageResult(
+        email_id=email.id,
+        category=category,
+        confidence=round(confidence, 2),
+        reason="; ".join(notes) if notes else "default classification",
+        action_items=extract_action_items(email),
+        needs_reply=needs_reply,
+    )
+
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+_ITEM_CUES = (
+    "please", "can you", "could you", "would you", "need you to", "needs to",
+    "deadline", "by friday", "by monday", "by tuesday", "by wednesday",
+    "by thursday", "by tomorrow", "action item", "todo", "to-do", "review",
+    "approve", "confirm", "send", "prepare", "rsvp",
+)
+
+
+def extract_action_items(email: Email) -> list:
+    """Pull likely action items out of the body, sentence by sentence."""
+    items: list[str] = []
+    for raw in _SENTENCE_SPLIT.split(email.body.replace("\n", " ")):
+        sentence = " ".join(raw.split()).strip()
+        if not sentence or len(sentence) < 12:
+            continue
+        low = sentence.lower()
+        if any(cue in low for cue in _ITEM_CUES):
+            items.append(sentence[:160])
+        if len(items) >= 4:
+            break
+    return items
+
+
+def draft_reply(email: Email, triage: TriageResult, conflict_note: str = "") -> tuple:
+    """Draft (never send) a reply. Returns (subject, body)."""
+    name = email.sender_name.split()[0] if email.sender_name else "there"
+    subject = email.subject if email.subject.lower().startswith("re:") else f"Re: {email.subject}"
+    lines = [f"Hi {name},", ""]
+
+    if triage.category == "urgent":
+        lines.append(
+            "Thanks for flagging this — I'm treating it as top priority and "
+            "looking into it right away. I'll update you as soon as I have "
+            "concrete findings, and again once it's resolved."
+        )
+    elif conflict_note:
+        lines.append(
+            "Thanks for the invite. I have a scheduling conflict at that "
+            "time, so I've noted a proposed alternative below rather than "
+            "accepting outright."
+        )
+        lines.append("")
+        lines.append(conflict_note)
+    elif triage.action_items:
+        lines.append("Thanks — I can take care of this. Specifically, I'll handle:")
+        lines.append("")
+        for item in triage.action_items:
+            lines.append(f"- {item}")
+        lines.append("")
+        lines.append("I'll confirm once it's done, and flag anything that needs your input.")
+    else:
+        lines.append(
+            "Thanks for sending this over. I've got it and will follow up "
+            "with anything you need from my side."
+        )
+
+    lines += ["", "Best regards,", "Andy", "", "— Draft prepared by InboxSteward. Not sent."]
+    return subject, "\n".join(lines)

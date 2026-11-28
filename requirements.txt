@@ -1,0 +1,5 @@
+# InboxSteward has NO runtime dependencies — Python 3.11+ standard library only.
+# The optional LLM path uses urllib, not an SDK.
+#
+# For development / judging the tests:
+#   pytest>=8

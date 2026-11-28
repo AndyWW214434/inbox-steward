@@ -1,0 +1,12 @@
+{
+  "state": "completed",
+  "step": "run_end",
+  "updated_at": "2026-11-28T09:48:39+00:00",
+  "processed": 2,
+  "total": 2,
+  "drafts": 2,
+  "refusals": 0,
+  "needs_human": 0,
+  "actions_used": 2,
+  "actions_budget": 25
+}
