@@ -1,6 +1,6 @@
 # 📬 InboxSteward — Daily Digest
 
-_Generated 2026-11-28 10:16 UTC · Engine: rules (offline) · Mode: DRY-RUN · Sending: **DISABLED by design (drafts only)**_
+_Generated 2026-11-29 08:51 UTC · Engine: rules (offline) · Mode: DRY-RUN · Sending: **DISABLED by design (drafts only)**_
 
 ## Summary
 

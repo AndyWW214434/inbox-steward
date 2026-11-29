@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from .models import Email, TriageResult
+from .safety import normalize_text
 
 CATEGORIES = ("urgent", "action", "fyi", "newsletter", "suspicious")
 
@@ -48,8 +49,8 @@ def classify_with_detail(email: Email) -> tuple:
     panel's hybrid cost control uses the detail to decide whether the
     rules result is decisive enough to stand on its own.
     """
-    subject = email.subject.lower()
-    body = email.body.lower()
+    subject = normalize_text(email.subject).lower()
+    body = normalize_text(email.body).lower()
     text = f"{subject}\n{body}"
     headers = {k.lower(): str(v).lower() for k, v in email.headers.items()}
 
@@ -134,7 +135,7 @@ _ITEM_CUES = (
 def extract_action_items(email: Email) -> list:
     """Pull likely action items out of the body, sentence by sentence."""
     items: list[str] = []
-    for raw in _SENTENCE_SPLIT.split(email.body.replace("\n", " ")):
+    for raw in _SENTENCE_SPLIT.split(normalize_text(email.body).replace("\n", " ")):
         sentence = " ".join(raw.split()).strip()
         if not sentence or len(sentence) < 12:
             continue

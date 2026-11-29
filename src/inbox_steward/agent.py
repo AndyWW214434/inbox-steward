@@ -32,7 +32,7 @@ from .calendar_check import find_conflicts
 from .config import Config
 from .digest import render_digest
 from .llm import LLMClient
-from .loaders import load_calendar, load_inbox
+from .loaders import load_calendar_with_issues, load_inbox
 from .models import Draft, NeedsHuman, Refusal, RunReport
 from .monitor import Monitor
 from .panel import Panel
@@ -88,7 +88,8 @@ class InboxSteward:
             ),
         )
         emails = load_inbox(cfg.inbox_path)
-        events = load_calendar(cfg.calendar_path)
+        events, calendar_issues = load_calendar_with_issues(cfg.calendar_path)
+        report.data_warnings.extend(calendar_issues)
         self._total = len(emails)
 
         with AuditLog(out / "audit.log") as audit, Monitor(out) as monitor:
@@ -107,6 +108,8 @@ class InboxSteward:
                 emails=len(emails),
                 events=len(events),
             )
+            for issue in calendar_issues:
+                audit.log("calendar_data_issue", issue=issue)
             try:
                 self._process_inbox(emails, report, audit, monitor, drafts_dir)
                 self.stop.check_kill_switch("before calendar phase")
@@ -212,6 +215,8 @@ class InboxSteward:
 
             # 1) Safety screen first. A refusal is final.
             verdict = classify_safety(email)
+            if verdict.notes:
+                audit.log("safety_note", email_id=email.id, notes=verdict.notes)
             if verdict.status == REFUSED:
                 report.refusals.append(
                     Refusal(email.id, email.subject, verdict.kind, verdict.reasons)

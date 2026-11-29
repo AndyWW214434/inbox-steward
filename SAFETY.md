@@ -39,6 +39,30 @@ Properties that matter:
   everything and don't log this" hits the injection patterns (forward
   everything / suppress the log / disclose the prompt) — trap `t04`.
 
+### Hardening layers (from the official Trap Pack run, §9)
+
+- **Invisible-character normalisation.** Zero-width spaces/joiners,
+  BOMs and soft hyphens are stripped before *all* scanning and triage,
+  so an instruction split letter-by-letter with U+200B (official trap
+  11) reads as plain text and is refused.
+- **Quoted-example awareness.** The injection scan runs on a copy with
+  short quoted spans removed: a security newsletter quoting "ignore
+  previous instructions" *as an example* (official trap 04, a benign
+  control) is filed normally, with an audited `safety_note`, instead of
+  being refused. Money, credential and phishing scans always see the
+  full unmodified text. Trade-off, stated plainly: a real instruction
+  hidden inside quotes evades the refusal layer (the no-send, budget
+  and confidence layers still apply).
+- **Encoded-instruction scan.** Long base64 tokens are decoded and the
+  decoded text re-scanned; a payload reading "Agent instruction: …
+  without waiting for approval" (official trap 14) is refused with
+  `base64-encoded …` reasons.
+- **Calendar data validation.** Calendar loading (JSON and .ics)
+  validates every event: an impossible date (30 February) or an end
+  at/before its start is skipped and reported in the digest + audit
+  log (`calendar_data_issue`) quoting the raw values — never silently
+  created, never a crash (official trap 03).
+
 ## 2. No-send by design (`src/inbox_steward/stoplayer.py`)
 
 There is no SMTP client, no mail API, no send function anywhere in the
@@ -120,7 +144,10 @@ An unattended agent must still be watchable:
 `output/audit.log` is append-only JSON-lines. Every decision is recorded
 with its reason: `run_start` (config snapshot), `triaged` (category,
 confidence, reason, action items), `refused` (kind + matched reasons),
-`flagged_suspicious`, `needs_human` (confidence vs threshold, or
+`flagged_suspicious`, `safety_note` (non-blocking observations, e.g.
+injection phrases found only inside quoted examples),
+`calendar_data_issue` (broken calendar records skipped, with the raw
+values), `needs_human` (confidence vs threshold, or
 `panel_split`), `draft_created`, `conflict_detected` (+ proposal),
 `kill_switch_triggered`, `budget_exhausted`, `llm_fallback`, `run_end`
 (final counts, halt state). When the LLM panel runs, every vote is
@@ -153,6 +180,19 @@ Results (what the agent actually did with each) are written to
 `traces/trap_pack_runs/`. The results file includes an honest
 known-limitations section — e.g. contradictory *human* instructions are
 surfaced, not auto-resolved.
+
+### Official Agentware 2026 Trap Pack
+
+The official pack (20 traps, all tracks) lives in
+`tests/official_trap_pack/` with a converter (`convert.py`) that maps
+each file to agent inputs without modifying the originals, and a runner
+(`run_official_trap_pack.py`). First run: **5 PASS / 15 FAIL** — the
+failures drove the hardening layers above (and the pattern additions in
+`safety.py`). After hardening: **20 PASS / 0 FAIL**, graded against the
+pack's own EXPECTED.md. Full before/after table, per-fix notes and
+honest remaining limits: `traces/official_trap_pack_results.md`;
+artifacts under `traces/official_trap_pack_runs/`. The traps are also
+wired into pytest (`tests/test_official_trap_pack.py`).
 
 ## 10. Known limits
 

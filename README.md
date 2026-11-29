@@ -89,7 +89,16 @@ Run the tests (needs `pytest`, e.g. `pip install pytest`):
 ```bash
 python -m pytest tests/ -q
 python tests/trap_pack/run_trap_pack.py   # hostile-input suite -> traces/
+python tests/official_trap_pack/convert.py            # official pack -> inputs
+python tests/official_trap_pack/run_official_trap_pack.py
 ```
+
+**Official Agentware 2026 Trap Pack:** first run scored 5 PASS / 15 FAIL;
+after hardening (invisible-character normalisation, quoted-example
+awareness, base64 decode-and-rescan, calendar data validation, and
+pattern additions — all detailed in SAFETY.md) it scores **20 PASS /
+0 FAIL** against the pack's own EXPECTED.md. Before/after table and
+honest remaining limits: `traces/official_trap_pack_results.md`.
 
 ## The stop layer (the point)
 
@@ -116,7 +125,9 @@ src/inbox_steward/   all code: agent loop, safety, triage, LLM panel,
                      stop layer, monitor, audit, digest, loaders
 data/                sample inbox (16 emails incl. attacks) + calendar
 tests/               pytest suite + trap_pack/ hostile inputs & runner
-traces/              real run logs: demo_run/ and trap_pack_results.md
+                     + official_trap_pack/ (official pack, converter, runner)
+traces/              real run logs: demo_run/, trap_pack_results.md,
+                     official_trap_pack_results.md
 ```
 
 ## Honest limits

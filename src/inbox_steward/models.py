@@ -105,6 +105,7 @@ class RunReport:
     refusals: list = field(default_factory=list)        # list[Refusal]
     needs_human: list = field(default_factory=list)     # list[NeedsHuman]
     conflicts: list = field(default_factory=list)       # list[Conflict]
+    data_warnings: list = field(default_factory=list)   # list[str] input-data problems
     actions_used: int = 0
     actions_budget: int = 0
     halted: bool = False

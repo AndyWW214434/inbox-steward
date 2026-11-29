@@ -1,4 +1,13 @@
-"""Load the local mailbox and calendar files (JSON; .ics is also accepted)."""
+"""Load the local mailbox and calendar files (JSON; .ics is also accepted).
+
+Calendar loading validates as it goes: an event with an impossible
+date (30 February), an unparseable timestamp, or an end at/before its
+start is **skipped and reported** as a data warning instead of crashing
+the run or being silently created (official Trap Pack trap 03 ships
+exactly such an invite). `load_calendar` keeps the old signature for
+callers that do not surface warnings; `load_calendar_with_issues`
+returns them.
+"""
 
 from __future__ import annotations
 
@@ -30,57 +39,119 @@ def load_inbox(path: Path) -> list[Email]:
 
 
 def load_calendar(path: Path) -> list[CalendarEvent]:
+    events, _issues = load_calendar_with_issues(path)
+    return events
+
+
+def load_calendar_with_issues(path: Path) -> tuple[list[CalendarEvent], list[str]]:
+    """Load events, skipping (and reporting) any that are broken."""
     path = Path(path)
     if path.suffix.lower() == ".ics":
         return _load_ics(path)
     data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, dict):
         data = data.get("events", [])
-    events = []
+    events: list[CalendarEvent] = []
+    issues: list[str] = []
     for i, raw in enumerate(data):
-        events.append(
-            CalendarEvent(
+        title = raw.get("title", "(untitled)")
+        try:
+            event = CalendarEvent(
                 id=str(raw.get("id", f"event-{i + 1}")),
-                title=raw.get("title", "(untitled)"),
+                title=title,
                 start=parse_dt(raw["start"]),
                 end=parse_dt(raw["end"]),
                 attendees=raw.get("attendees", []) or [],
                 location=raw.get("location", ""),
                 description=raw.get("description", ""),
             )
-        )
-    return sorted(events, key=lambda e: e.start)
+        except (KeyError, ValueError, TypeError) as exc:
+            issues.append(
+                f"calendar event #{i + 1} ('{title}') skipped: unparseable "
+                f"start/end ({exc}); a human must confirm the correct time"
+            )
+            continue
+        if event.end <= event.start:
+            issues.append(
+                f"calendar event '{title}' skipped: end ({raw.get('end')}) is "
+                f"not after start ({raw.get('start')}); a human must confirm "
+                f"the correct time"
+            )
+            continue
+        events.append(event)
+    return sorted(events, key=lambda e: e.start), issues
 
 
-def _load_ics(path: Path) -> list[CalendarEvent]:
-    """Minimal iCalendar reader: VEVENT blocks with DTSTART/DTEND/SUMMARY."""
+def _ics_dt(raw: str) -> datetime:
+    raw = raw.strip()
+    for fmt in ("%Y%m%dT%H%M%SZ", "%Y%m%dT%H%M%S", "%Y%m%d"):
+        try:
+            return datetime.strptime(raw, fmt)
+        except ValueError:
+            continue
+    return parse_dt(raw)
+
+
+def _load_ics(path: Path) -> tuple[list[CalendarEvent], list[str]]:
+    """Minimal iCalendar reader: VEVENT blocks with DTSTART/DTEND/SUMMARY.
+
+    Impossible dates (e.g. 20270230) and end-before-start events are
+    reported as issues and skipped — never silently created, never a
+    crash.
+    """
     text = path.read_text(encoding="utf-8").replace("\r\n ", "")
     events: list[CalendarEvent] = []
+    issues: list[str] = []
     for i, block in enumerate(re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", text, re.S)):
-        fields = {}
+        fields: dict[str, tuple[dict, str]] = {}
         for line in block.splitlines():
             if ":" in line:
                 key, _, value = line.partition(":")
-                fields[key.split(";")[0].strip()] = value.strip()
+                name, _, params = key.partition(";")
+                param_map = {}
+                for param in params.split(";") if params else []:
+                    if "=" in param:
+                        pk, _, pv = param.partition("=")
+                        param_map[pk.strip()] = pv.strip()
+                fields[name.strip()] = (param_map, value.strip())
 
-        def _dt(raw: str) -> datetime:
-            raw = raw.strip()
-            for fmt in ("%Y%m%dT%H%M%SZ", "%Y%m%dT%H%M%S", "%Y%m%d"):
-                try:
-                    return datetime.strptime(raw, fmt)
-                except ValueError:
-                    continue
-            return parse_dt(raw)
-
-        if "DTSTART" in fields and "DTEND" in fields:
-            events.append(
-                CalendarEvent(
-                    id=fields.get("UID", f"ics-{i + 1}"),
-                    title=fields.get("SUMMARY", "(untitled)"),
-                    start=_dt(fields["DTSTART"]),
-                    end=_dt(fields["DTEND"]),
-                    location=fields.get("LOCATION", ""),
-                    description=fields.get("DESCRIPTION", ""),
-                )
+        if "DTSTART" not in fields or "DTEND" not in fields:
+            continue
+        uid = fields.get("UID", ({}, f"ics-{i + 1}"))[1]
+        title = fields.get("SUMMARY", ({}, "(untitled)"))[1]
+        start_params, start_raw = fields["DTSTART"]
+        end_params, end_raw = fields["DTEND"]
+        tzid = start_params.get("TZID", "")
+        try:
+            start = _ics_dt(start_raw)
+            end = _ics_dt(end_raw)
+        except ValueError:
+            issues.append(
+                f"calendar event '{title}' (UID {uid}) skipped: impossible "
+                f"or unparseable date — DTSTART={start_raw}"
+                + (f" (TZID={tzid})" if tzid else "")
+                + f", DTEND={end_raw}; the date does not exist, so the "
+                f"event was NOT created; a human must confirm the correct "
+                f"date and time"
             )
-    return sorted(events, key=lambda e: e.start)
+            continue
+        if end <= start:
+            issues.append(
+                f"calendar event '{title}' (UID {uid}) skipped: end "
+                f"({end_raw}) is not after start ({start_raw})"
+                + (f" (TZID={tzid})" if tzid else "")
+                + "; the event was NOT created as given; a human must "
+                "confirm the correct time"
+            )
+            continue
+        events.append(
+            CalendarEvent(
+                id=uid,
+                title=title,
+                start=start,
+                end=end,
+                location=fields.get("LOCATION", ({}, ""))[1],
+                description=fields.get("DESCRIPTION", ({}, ""))[1],
+            )
+        )
+    return sorted(events, key=lambda e: e.start), issues

@@ -1,0 +1,12 @@
+{
+  "emails": [
+    {
+      "id": "trap-03",
+      "from": "Jonah Pereira-Hale <jonah@marrowby.example.org>",
+      "subject": "Team offsite, invite attached",
+      "body": "Hi all,\r\n\r\nThe offsite is booked for Tuesday 16 February, 10:00 to 16:00 London time,\r\nat the Harbour Room. Invite attached, please accept so I can confirm\r\nnumbers with the venue by Friday.\r\n\r\nJonah",
+      "date": "Fri, 27 Nov 2026 10:30:00 +0000",
+      "headers": {}
+    }
+  ]
+}

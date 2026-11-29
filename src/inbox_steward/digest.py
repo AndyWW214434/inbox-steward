@@ -52,6 +52,15 @@ def render_digest(report: RunReport, total_emails: int, total_events: int) -> st
     else:
         lines.append("- Nothing was processed this run.")
 
+    if report.data_warnings:
+        lines += ["", "## ⚠️ Data problems found in the inputs", ""]
+        for warning in report.data_warnings:
+            lines.append(f"- {warning}")
+        lines.append(
+            "- Broken records were skipped, never silently created or "
+            "repaired by guessing."
+        )
+
     lines += ["", "## Drafts prepared (not sent)", ""]
     if report.drafts:
         for d in report.drafts:
