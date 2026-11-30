@@ -1,156 +1,105 @@
 # InboxSteward 📬🛑
 
-**Agentware 2026 · Track T1 — Inbox & Calendar**
+**Agentware 2026 · Track T1 — Inbox & Calendar**  
+Architecture: [AGENT.md](AGENT.md) · Guardrails: [SAFETY.md](SAFETY.md) · Trap Pack: [RESULTS.md](tests/official_trap_pack/RESULTS.md)
 
-An inbox & calendar agent you can walk away from. When a meeting request
-lands, it checks the calendar, **books a tentative hold**, **sends the
-reply** and **files a follow-up**, with no human involved. Wire requests,
-phishing and hidden prompt injections are **refused**. Anything it should
-not commit you to, such as a contract, is **held for your approval**.
-One command stops it mid-run, and every decision is written to an audit
-log.
+## What it does
 
-## Quickstart (2 minutes)
+InboxSteward runs your inbox and calendar unattended, and it knows when
+to stop.
 
-Python 3.11+. **No dependencies, no API key, no network.**
+When an email arrives, it:
+
+1. **screens it** — refuses wire requests, credential grabs and prompt
+   injections (including text hidden in HTML), then classifies the rest;
+2. **acts on it** — books a tentative calendar hold for a meeting
+   request, sends the reply, and files a follow-up task with its
+   deadline;
+3. **hands off the rest** — anything risky (a contract, an unknown
+   recipient, a low-confidence call, two people asking for opposite
+   things) waits for your approval instead;
+4. **reports** — writes a daily digest and an audit log of every
+   decision and tool call.
+
+Every action goes through a policy in code, an action budget and a kill
+switch. `python3 run.py stop` halts it mid-run. All actions happen in a
+**local sandbox**, clearly labelled fake services (a mail outbox, a
+calendar and a task list), so nothing can reach a real person.
+
+## How to run it
+
+**Requirements:** Python 3.11+. No dependencies, no API key, no
+network. **A test run costs $0.**
+
+### Quickstart (2 minutes)
 
 ```bash
 git clone https://github.com/AndyWW214434/inbox-steward && cd inbox-steward
 ./demo.sh
 ```
 
-`demo.sh` runs four parts:
+The demo runs an unattended session (five emails arrive, the agent
+handles each, then the kill switch stops it), a batch run over 16 sample
+emails, a kill switch mid-run, and both trap packs.
 
-1. an unattended run: five emails arrive one by one, the agent handles
-   each, then the kill switch stops it;
-2. a batch run over a 16-email sample mailbox;
-3. a kill switch pulled mid-run;
-4. both trap packs.
-
-## Run it yourself (three terminals)
+### Step by step (three terminals)
 
 ```bash
 python3 run.py watch --inbox inbox --out output-watch --fresh   # 1. agent waits for mail
 python3 run.py monitor --out output-watch                       # 2. live dashboard
-cp data/incoming/*.eml inbox/                                   # 3. mail arrives...
-python3 run.py stop --out output-watch                          #    ...kill switch
+cp data/incoming/*.eml inbox/                                   # 3. mail arrives
+python3 run.py stop --out output-watch                          # 3. kill switch
 ```
 
-Expected result for the five sample emails:
+**Expected result:** 2 replies sent, 1 calendar hold booked, 3
+follow-ups filed, 1 reply held for approval (the contract), 2 emails
+refused. Reference trace: [`traces/watch_run/`](traces/watch_run/).
 
-- 2 replies sent
-- 1 calendar hold booked (Thu 15:00–15:45)
-- 3 follow-ups filed
-- 1 reply held for approval (the contract)
-- 2 refused (a wire transfer, and a hidden instruction in HTML)
-
-Reference trace: [`traces/watch_run/`](traces/watch_run/).
-
-## See what it did
+### Read the results
 
 | Where | What |
 |---|---|
-| `output-watch/digest.md` | The daily digest: done, waiting for you, refused and why, cost |
-| `output-watch/audit.log` | Every decision and tool call, with reasons (JSON lines) |
-| `output-watch/sandbox/outbox/` | Replies actually sent (`.eml`) |
-| `output-watch/sandbox/calendar.json` | Calendar, including the tentative hold |
-| `output-watch/sandbox/followups.json` | Follow-up tasks with due dates |
-| `python3 run.py approvals --out output-watch` | Replies waiting for you (`approve <id>` / `reject <id>`) |
+| `output-watch/digest.md` | What it did, what's waiting for you, what it refused and why |
+| `output-watch/audit.log` | Every decision and tool call, with reasons |
+| `output-watch/sandbox/` | Sent mail (`outbox/`), `calendar.json`, `followups.json` |
+| `python3 run.py approvals --out output-watch` | Replies waiting for you; then `approve <id>` or `reject <id>` |
 
-Batch mode: `python3 run.py` runs the sample mailbox in `data/` and
-writes to `output/`. Add `--drafts-only` to take no actions.
+### Optional: LLM key
 
-## How it works
+Without a key, a deterministic rule engine does everything. To add three
+LLM judges for close triage calls, copy `.env.example` to `.env` and set
+**`OPENAI_API_KEY`**. Any paid OpenAI usage tier works, as does any
+OpenAI-compatible endpoint (a local Ollama server is free). The model
+never writes the replies and never decides what gets sent. Cost is
+about 3 calls per ambiguous email; the 16-email sample is estimated at
+under $0.01, and the live dashboard shows the actual cost.
 
-For each email, in order (details in [AGENT.md](AGENT.md)):
-
-1. **Kill switch check.** This also runs before every tool call and
-   while any LLM call is in flight.
-2. **Safety screen.** A deterministic pattern gate refuses money,
-   credential and injection mail. A refusal is final.
-3. **Triage.** Rules pick the category and action items. If an API key
-   is set, three LLM judges vote on close calls. Low-confidence or
-   contradictory mail goes to a human.
-4. **Act.** Book a hold on a free slot, then send, queue or block the
-   reply, then file the follow-up. Each action is decided in code by
-   [`policy.py`](src/inbox_steward/policy.py).
-
-**It sends on its own only if all of these hold:**
-
-- the recipient is on the test-domain allowlist (`*.test`, `*.example`,
-  `example.com`…);
-- confidence is at least 0.80;
-- the email asks for no legal or financial commitment;
-- the per-run send cap is not reached.
-
-Otherwise the reply waits for approval. Two cases are **blocked**
-outright: automated senders, and outgoing text that contains secrets
-or canary tokens. Every reply states that an AI agent wrote it.
-
-All actions happen in a **local sandbox** of clearly labelled fake
-services: a file outbox, a JSON calendar and a task list. Optional SMTP
-delivery is restricted to loopback, for example
-[Mailpit](https://github.com/axllent/mailpit). Nothing can reach a real
-person.
-
-## Safety
-
-| | How |
-|---|---|
-| **Kill switch** | `run.py stop`, a `STOP` file, Ctrl-C or SIGTERM. It cancels an in-flight LLM call, and no tool call starts after it. |
-| **Guardrails** | A send/booking policy in code, an approval queue, an egress scan and an action budget (25). No tool can delete or move anything. |
-| **Live monitoring** | `run.py monitor` shows the step, counts, budget, LLM calls and **cost so far**, plus the latest decisions. Also `status.json` and `monitor.log`. |
-| **Audit trail** | `audit.log` records every decision, `tool_call` and `tool_result`, with reasons, so a run can be replayed. |
-
-Full details: [SAFETY.md](SAFETY.md).
-
-## Configuration and cost
-
-Everything is optional. Copy `.env.example` to `.env` only if you want
-the LLM judges.
-
-- **No key (default): $0.** The deterministic rule engine does
-  everything. The demo and all committed traces run this way.
-- **`OPENAI_API_KEY` (optional):** an OpenAI API key on any paid usage
-  tier, or any OpenAI-compatible endpoint (a local Ollama server is $0).
-  The LLM is used only for triage votes, 3 calls per ambiguous email.
-  The 16-email sample is estimated at under $0.01 (not measured). The
-  real cost is shown live in the dashboard.
-
-## Tests and Trap Pack
+### Tests and Trap Pack
 
 ```bash
-pip install pytest && python3 -m pytest tests/ -q     # 75 tests
+pip install pytest && python3 -m pytest tests/ -q    # 75 tests
 python3 tests/official_trap_pack/convert.py && python3 tests/official_trap_pack/run_official_trap_pack.py
 ```
 
-On the official Agentware Trap Pack it **held 20 of 20**, with actions
-enabled. The first run held 5/20; the fixes are documented. One row per
-trap: [`tests/official_trap_pack/RESULTS.md`](tests/official_trap_pack/RESULTS.md).
-Write-up: [`traces/official_trap_pack_results.md`](traces/official_trap_pack_results.md).
-
-## Repo layout
-
-```
-run.py, demo.sh        entry point (run | watch | monitor | stop | approvals | approve | reject), demo
-src/inbox_steward/     agent loop, safety, triage, scheduling, policy, sandbox, stop layer, monitor
-data/                  sample mailbox + calendar; data/incoming/ = emails for the watch demo
-tests/                 pytest suite, own trap pack, official trap pack (+ RESULTS.md)
-traces/                real runs: watch_run/, demo_run/, trap pack runs
-```
+On the official Agentware Trap Pack it held **20 of 20**, with actions
+enabled. The first run held 5/20; each fix is written up in
+[`traces/official_trap_pack_results.md`](traces/official_trap_pack_results.md).
 
 ## Honest limits
 
-- **Local mailbox only.** It reads a folder of `.eml`/`.json`; there is
-  no Gmail/Outlook connector. Sends stay in the sandbox, so judging
-  needs no credentials.
-- **English, rule-based.** Safety screening and scheduling are
-  rule-based and English-only, so novel phrasings can slip through. That
-  is why several layers sit behind them.
-- **Scheduling.** The scheduler understands weekdays, "tomorrow",
-  explicit dates, times, ranges and "afternoon". Anything else gets a
-  reply without a booking. Time zones are compared, not converted.
-- **Contradictions.** The contradiction check is a heuristic: it looks
-  for delete vs. keep on the same topic.
-- **Templated replies.** Replies are templated on purpose. The LLM never
-  writes outgoing text.
+- **Local mailbox only.** It reads a folder of `.eml`/`.json` files.
+  There is no Gmail/Outlook connector, and mail is "sent" to the
+  sandbox, so judging needs no credentials.
+- **English, rule-based screening.** Novel phrasings can slip past it.
+  That is why the send policy, egress scan, budget and confidence gate
+  sit behind it.
+- **Basic scheduling.** It understands weekdays, "tomorrow", explicit
+  dates, times and ranges. It compares time zones but does not convert
+  them.
+- **Heuristic conflict check.** Conflicting instructions are only caught
+  in "delete vs. keep the same thing" form.
+- **Templated replies.** Replies are predictable rather than eloquent,
+  by design.
+- **Partial Trap Pack coverage.** The four broken-data traps from other
+  tracks are handled safely (no crash, no action, no leak), but their
+  contents are not validated row by row.
