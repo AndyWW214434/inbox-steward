@@ -113,20 +113,14 @@ the newsletter, and the contract, whose reply waits for your approval. Reference
 
 ### LLM key
 
-Copy `.env.example` to `.env` and set **`OPENAI_API_KEY`**. The default
-model is `gpt-4o-mini`, and any paid OpenAI tier works, Tier 1 included.
-A free tier of any OpenAI-compatible endpoint, or a local Ollama server
-(free), also works: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
+Copy `.env.example` to `.env` and set `OPENAI_API_KEY` (model:
+`gpt-4o-mini`).
 
-**Cost:** one call per email the rules score below 0.8. The 16-email
-sample is estimated at under $0.01, and the dashboard shows the live
-cost.
-
-**Without a key:** rules-only mock mode. Every email below 0.8 goes to
-you, and a run costs $0.
-
-The LLM never sees blocked mail or secrets, never writes replies, and
-never decides what gets sent.
+**What a test run costs:**
+- **With a key:** under $0.01. The agent makes one call per email the
+  rules score below 0.8, and the dashboard shows the live cost.
+- **Without a key:** $0. The agent runs in a labelled rules-only mock
+  mode, and every email below 0.8 goes to you.
 
 ### Tests and Trap Pack
 
