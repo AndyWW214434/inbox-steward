@@ -64,6 +64,9 @@ def email_lines(report: RunReport, email_id: str, subject: str) -> list:
         fus = mine(report.followups)
         if fus:
             done.append(f"{len(fus)} follow-up(s) filed")
+        for f in fus:
+            due = f", due {f['due']}" if f.get("due") else ""
+            why.append(f"follow-up {f['id']}{due}: " + _clip("; ".join(i.rstrip(".") for i in f["items"]), 140))
         if triaged and not done:
             done.append("flagged as phishing (no reply)" if triaged.category == "suspicious"
                         else f"filed as {triaged.category}")
