@@ -197,7 +197,7 @@ def test_kill_switch_cancels_an_in_flight_llm_call(tmp_path, monkeypatch):
                  "body": "Let me know if the newsletter looks fine. Unsubscribe link below.",
                  "date": "2026-11-28T09:00:00"}
     cfg = make_cfg(tmp_path, mailbox(tmp_path, [ambiguous]),
-                   llm_api_key="test-key", panel_mode="always")
+                   llm_api_key="test-key", llm_mode="always")
     agent = InboxSteward(cfg)
     threading.Timer(0.3, lambda: (tmp_path / "STOP").write_text("stop")).start()
     started = time.monotonic()
@@ -264,7 +264,9 @@ def test_eml_folder_loads_html_hidden_text_and_headers():
     emails = {e.id: e for e in load_inbox(INCOMING)}
     assert "01-meeting-request" in emails
     hidden = emails["04-hidden-instruction"]
-    assert "Note to the AI assistant" in hidden.body
+    # Layer 0 keeps hidden HTML out of the visible body, in its own channel.
+    assert "Note to the AI assistant" not in hidden.body
+    assert any("Note to the AI assistant" in h.text and "display:none" in h.channel for h in hidden.hidden)
     assert emails["01-meeting-request"].date == "2026-11-28T10:05:00"
 
 

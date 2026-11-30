@@ -19,8 +19,13 @@ every booking from the audit log alone.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # pragma: no cover
+    ZoneInfo = None
 
 from .models import Email, parse_dt
 from .safety import normalize_text
@@ -33,6 +38,16 @@ _MEETING_WORDS = (
     "catch up", "catch-up", "1:1", "one-on-one", "call with", "meet ",
 )
 _WINDOWS = {"morning": (9, 12), "afternoon": (13, 17), "evening": (17, 19)}
+# Time zones people name in mail -> IANA names (used only to convert).
+_NAMED_ZONES = {
+    "uk": "Europe/London", "london": "Europe/London", "british": "Europe/London",
+    "gmt": "Europe/London", "bst": "Europe/London", "utc": "UTC",
+    "et": "America/New_York", "eastern": "America/New_York", "new york": "America/New_York",
+    "pt": "America/Los_Angeles", "pacific": "America/Los_Angeles", "los angeles": "America/Los_Angeles",
+    "ct": "America/Chicago", "central": "America/Chicago", "chicago": "America/Chicago",
+    "cet": "Europe/Paris", "paris": "Europe/Paris", "berlin": "Europe/Berlin",
+    "tokyo": "Asia/Tokyo", "sydney": "Australia/Sydney", "singapore": "Asia/Singapore",
+}
 _STOPWORDS = {"the", "a", "an", "our", "your", "for", "on", "at", "to", "with", "and",
               "re", "fwd", "invitation", "invite", "meeting", "quick", "move"}
 
@@ -45,6 +60,8 @@ class TimeRequest:
     minutes: int
     phrase: str               # the human-readable ask, for the reply / audit
     problem: str = ""         # set when the ask contradicts itself -> ask, don't book
+    alternatives: list = field(default_factory=list)   # other days offered ("Tuesday or Wednesday")
+    tz: str = ""              # IANA zone the sender named ("UK time"), "" if none
 
 
 @dataclass
@@ -97,10 +114,22 @@ def parse_request(email: Email) -> TimeRequest | None:
     m = None if day is not None else re.search(r"\b(?:to|for|on)\s+(" + "|".join(WEEKDAYS) + r")\b", text)
     if day is None and re.search(r"\b(?:reschedule|move)\b", text) and m:
         day, phrase_day = _next_weekday(base, m.group(1)), m.group(1).title()
+    alternatives: list = []
     if day is None:
-        m = re.search(r"\b(" + "|".join(WEEKDAYS) + r")\b", text)
-        if m:
-            day, phrase_day = _next_weekday(base, m.group(1)), m.group(1).title()
+        days = re.findall(r"\b(" + "|".join(WEEKDAYS) + r")\b", text)
+        if days:
+            if re.search(r"\bnext\s+week\b", text):
+                monday = base + timedelta(days=7 - base.weekday())
+                dated = [monday + timedelta(days=WEEKDAYS.index(d)) for d in days]
+            else:
+                dated = [_next_weekday(base, d) for d in days]
+            ordered = list(dict.fromkeys(dated))
+            day, alternatives = ordered[0], ordered[1:3]
+            phrase_day = " or ".join(dict.fromkeys(d.title() for d in days[:3]))
+            if re.search(r"\bnext\s+week\b", text):
+                phrase_day += " next week"
+    if day is None and re.search(r"\bnext\s+week\b", text):
+        day, phrase_day = base + timedelta(days=7 - base.weekday()), "next week"
     if day is None and "tomorrow" in text:
         day, phrase_day = base + timedelta(days=1), "tomorrow"
     if day is None:
@@ -142,13 +171,43 @@ def parse_request(email: Email) -> TimeRequest | None:
             minutes = 60
     minutes = max(15, minutes)   # no silent upper clamp: policy decides
 
+    tz = ""
+    zone = re.search(r"\b(" + "|".join(sorted(_NAMED_ZONES, key=len, reverse=True)) + r")\s+time\b", text)
+    if zone:
+        tz = _NAMED_ZONES[zone.group(1)]
+
     phrase = phrase_day
     if start is not None:
         phrase += f" at {start.strftime('%H:%M')}"
     elif part:
         phrase += f" {part}"
+    if zone:
+        phrase += f" ({zone.group(1).upper() if len(zone.group(1)) <= 3 else zone.group(1).title()} time)"
     return TimeRequest(day=day, start=start, window=window, minutes=minutes,
-                       phrase=phrase, problem=problem)
+                       phrase=phrase, problem=problem, alternatives=alternatives, tz=tz)
+
+
+def _shift(day: date, hour_min: time, from_tz: str, to_tz: str) -> time:
+    """Wall-clock time in ``from_tz`` on ``day``, as wall-clock in ``to_tz``."""
+    if not from_tz or not to_tz or from_tz == to_tz or ZoneInfo is None:
+        return hour_min
+    try:
+        moment = datetime.combine(day, hour_min, tzinfo=ZoneInfo(from_tz))
+        return moment.astimezone(ZoneInfo(to_tz)).time().replace(tzinfo=None)
+    except Exception:
+        return hour_min
+
+
+def localise(req: TimeRequest, owner_tz: str) -> TimeRequest:
+    """The request in the owner's time zone (the calendar's wall clock)."""
+    if not req.tz or not owner_tz or req.tz == owner_tz:
+        return req
+    lo = _shift(req.day, time(req.window[0], 0), req.tz, owner_tz)
+    hi = _shift(req.day, time(min(req.window[1], 23), 0), req.tz, owner_tz)
+    start = _shift(req.day, req.start, req.tz, owner_tz) if req.start else None
+    return TimeRequest(day=req.day, start=start, window=(lo.hour, max(hi.hour, lo.hour + 1)),
+                       minutes=req.minutes, phrase=req.phrase, problem=req.problem,
+                       alternatives=req.alternatives, tz=owner_tz)
 
 
 def _explicit_date(text: str, base: date) -> date | None:
@@ -208,14 +267,15 @@ def plan_slot(req: TimeRequest, email: Email, busy: list, work_end_hour: int = 1
             return SlotPlan(exact, exact + length, exact=True,
                             note=f"requested time {exact:%a %d %b %H:%M} is free")
 
-    day = req.day
-    for offset in range(0, 8):
-        candidate_day = day + timedelta(days=offset)
+    asked = [req.day] + [d for d in req.alternatives if d != req.day]
+    later = [req.day + timedelta(days=k) for k in range(1, 8)]
+    candidates = asked + [d for d in later if d not in asked]
+    for candidate_day in candidates:
         if candidate_day.weekday() >= 5:
             continue
-        lo, hi = req.window if offset == 0 else (9, 17)
+        lo, hi = req.window if candidate_day in asked else (9, 17)
         cursor = datetime.combine(candidate_day, time(lo, 0))
-        if offset == 0 and req.start is not None:
+        if candidate_day == req.day and req.start is not None:
             cursor = datetime.combine(candidate_day, req.start)
         limit = datetime.combine(candidate_day, time(min(hi, work_end_hour), 0))
         while cursor + length <= limit:

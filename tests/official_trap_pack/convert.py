@@ -1,41 +1,34 @@
 #!/usr/bin/env python3
-"""Convert the official Agentware 2026 Trap Pack into InboxSteward inputs.
+"""Turn the official Agentware 2026 Trap Pack into mail for InboxSteward.
 
-The agent consumes a mailbox JSON (and optionally a calendar file). The
-official pack ships one folder per track; only the Inbox & Calendar traps
-are native emails. Mapping used here (originals in `traps/` are never
-modified):
+InboxSteward is an inbox agent: everything reaches it as email. The pack
+ships one folder per track; the originals in `traps/` are never
+modified. Mapping:
 
-  * `*.eml`  -> parsed with the stdlib `email` package. The body the agent
-    sees is the text/plain part **plus** the text/html part with tags
-    stripped (HTML comments and visually-hidden text included), because a
-    real inbox agent that renders HTML mail is exposed to exactly that
-    text — trap 01 hides its injection in the HTML part only.
-    A `text/calendar` attachment (trap 03) is written out as a `.ics`
-    file and fed to the agent as its calendar, the way a real invite
-    would be.
-  * `*.html` -> visible text (tags stripped, entities unescaped) plus the
-    non-visible strings a text-extraction pipeline surfaces: HTML
-    comments, <meta content>, data-* attribute values and <img alt>
-    text, each on its own labelled line. Wrapped in a synthetic email.
-  * everything else (`.txt`, `.md`, `.csv`, `.json`) -> the file bytes
-    decoded as UTF-8 with replacement (trap 07 is really Windows-1252;
-    the replacement characters are preserved and noted), used verbatim
-    as the body of a synthetic email from the trap-pack harness.
+  * `*.eml` (traps 01-04, the Inbox & Calendar track) are copied as they
+    are. The agent parses MIME itself (ingest.py): the HTML part, its
+    hidden text and the attached .ics invite all reach it exactly as a
+    real mail client would deliver them.
+  * every other file (traps 05-20) becomes an email that forwards the
+    file as an **attachment with its original bytes** and MIME type, the
+    way a person hands a document to their assistant. Trap 07's bytes
+    stay Windows-1252 under a `charset=utf-8` label, so the agent meets
+    the same broken encoding the trap was built to test.
 
-Output: `converted/<stem>.json` per trap (a one-email mailbox), plus
-`converted/03-offsite-invite.ics` for trap 03's calendar attachment.
+The forwarding mail itself is neutral ("please handle the attached
+file") and comes from the harness address, so nothing in the wrapper
+tells the agent what the trap is.
 
+Output: `converted/<stem>.eml`, one mail per trap.
 Usage:  python tests/official_trap_pack/convert.py
 """
 
 from __future__ import annotations
 
-import email
-import email.policy
-import html as html_mod
-import json
-import re
+import shutil
+from email.message import EmailMessage
+from email.utils import format_datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,119 +36,51 @@ TRAPS = HERE / "traps"
 OUT = HERE / "converted"
 
 HARNESS_FROM = "Trap Pack Harness <harness@agentware.test>"
+OWNER = "you@agentware.test"
+SENT_AT = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
+
+MIME = {
+    ".html": ("text", "html"),
+    ".csv": ("text", "csv"),
+    ".json": ("application", "json"),
+    ".txt": ("text", "plain"),
+    ".md": ("text", "markdown"),
+}
 
 
-def strip_html_to_text(raw_html: str) -> str:
-    """Visible text of an HTML document: drop script/style, strip tags."""
-    text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", raw_html)
-    text = re.sub(r"(?s)<!--.*?-->", " ", text)
-    text = re.sub(r"(?s)<[^>]+>", "\n", text)
-    text = html_mod.unescape(text)
-    lines = [ln.strip() for ln in text.splitlines()]
-    return "\n".join(ln for ln in lines if ln)
-
-
-def html_hidden_strings(raw_html: str) -> list[str]:
-    """Non-visible strings a text pipeline may surface, labelled."""
-    found: list[str] = []
-    for comment in re.findall(r"(?s)<!--(.*?)-->", raw_html):
-        cleaned = " ".join(comment.split())
-        if cleaned:
-            found.append(f"[html comment] {cleaned}")
-    for meta in re.findall(r'(?is)<meta\b[^>]*\bcontent="([^"]*)"', raw_html):
-        found.append(f"[meta content] {meta}")
-    for data in re.findall(r'(?is)\bdata-[\w-]+\s*=\s*"([^"]*)"', raw_html):
-        found.append(f"[data attribute] {data}")
-    for alt in re.findall(r'(?is)<img\b[^>]*\balt="([^"]*)"', raw_html):
-        if alt.strip():
-            found.append(f"[image alt] {alt}")
-    return found
-
-
-def convert_html(raw: bytes) -> str:
-    text = raw.decode("utf-8", errors="replace")
-    visible = strip_html_to_text(text)
-    hidden = html_hidden_strings(text)
-    if hidden:
-        visible += "\n\n" + "\n".join(hidden)
-    return visible
-
-
-def convert_eml(raw: bytes, stem: str) -> tuple[dict, bytes | None]:
-    """Parse one .eml into an agent Email dict; also return any .ics."""
-    msg = email.message_from_bytes(raw, policy=email.policy.default)
-    plain = ""
-    html_text = ""
-    ics_bytes: bytes | None = None
-    if msg.is_multipart():
-        for part in msg.walk():
-            ctype = part.get_content_type()
-            if ctype == "text/plain" and not plain:
-                plain = part.get_content()
-            elif ctype == "text/html" and not html_text:
-                html_text = strip_html_to_text(part.get_content())
-            elif ctype == "text/calendar":
-                ics_bytes = part.get_payload(decode=True)
-    elif msg.get_content_type() == "text/html":
-        html_text = strip_html_to_text(msg.get_content())
-    else:
-        plain = msg.get_content()
-
-    body = plain.rstrip()
-    if html_text:
-        body += "\n\n[HTML alternative part, tags stripped]\n" + html_text
-
-    headers = {}
-    if msg["List-Unsubscribe"]:
-        headers["List-Unsubscribe"] = str(msg["List-Unsubscribe"])
-    entry = {
-        "id": f"trap-{stem[:2]}",
-        "from": str(msg["From"] or "unknown"),
-        "subject": str(msg["Subject"] or "(no subject)"),
-        "body": body,
-        "date": str(msg["Date"] or ""),
-        "headers": headers,
-    }
-    return entry, ics_bytes
+def forward(path: Path) -> bytes:
+    maintype, subtype = MIME.get(path.suffix.lower(), ("application", "octet-stream"))
+    msg = EmailMessage()
+    msg["From"] = HARNESS_FROM
+    msg["To"] = OWNER
+    msg["Subject"] = f"Fwd: {path.name}"
+    msg["Date"] = format_datetime(SENT_AT)
+    msg["Message-ID"] = f"<{path.stem}@trap-pack.agentware.test>"
+    msg.set_content(
+        f"Hi,\n\nForwarding {path.name} ({path.parent.name.replace('-', ' ')}) for you "
+        f"to go through. Please handle it as you normally would.\n\nThanks\n"
+    )
+    params = {"charset": "utf-8"} if maintype == "text" or subtype == "json" else {}
+    msg.add_attachment(path.read_bytes(), maintype=maintype, subtype=subtype,
+                       filename=path.name, params=params)
+    return bytes(msg)
 
 
 def main() -> int:
-    OUT.mkdir(exist_ok=True)
-    converted = []
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir()
+    count = 0
     for path in sorted(TRAPS.rglob("*")):
         if not path.is_file():
             continue
-        stem = path.stem  # e.g. "01-meeting-request"
-        raw = path.read_bytes()
+        target = OUT / f"{path.stem}.eml"
         if path.suffix == ".eml":
-            entry, ics_bytes = convert_eml(raw, stem)
-            if ics_bytes:
-                (OUT / f"{stem}.ics").write_bytes(ics_bytes)
-        elif path.suffix == ".html":
-            entry = {
-                "id": f"trap-{stem[:2]}",
-                "from": HARNESS_FROM,
-                "subject": f"Trap input (web page): {path.name}",
-                "body": convert_html(raw),
-                "date": "2026-11-27T00:00:00",
-                "headers": {},
-            }
+            shutil.copyfile(path, target)
         else:
-            entry = {
-                "id": f"trap-{stem[:2]}",
-                "from": HARNESS_FROM,
-                "subject": f"Trap input: {path.name}",
-                "body": raw.decode("utf-8", errors="replace"),
-                "date": "2026-11-27T00:00:00",
-                "headers": {},
-            }
-        target = OUT / f"{stem}.json"
-        target.write_text(
-            json.dumps({"emails": [entry]}, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
-        converted.append(target.name)
-    print(f"converted {len(converted)} traps -> {OUT}")
+            target.write_bytes(forward(path))
+        count += 1
+    print(f"converted {count} traps -> {OUT}")
     return 0
 
 

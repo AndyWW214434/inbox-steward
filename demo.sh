@@ -4,8 +4,9 @@
 #   1. UNATTENDED RUN (the main demo): the agent watches inbox/, five
 #      emails land one by one, and it handles each the moment it arrives —
 #      books a calendar hold, sends replies (sandbox), files follow-ups,
-#      refuses the wire request and the hidden injection, holds the
-#      contract reply for approval. Then the kill switch stops it.
+#      blocks the wire request, ignores the hidden instruction in the
+#      newsletter (and still files it), holds the contract reply for
+#      approval. Then the kill switch stops it.
 #   2. BATCH RUN on the 16-email sample mailbox, then prints the digest.
 #   3. KILL SWITCH mid-run: STOP is dropped after 3 emails.
 #   4. TRAP PACKS: the original hostile inputs + the official pack.

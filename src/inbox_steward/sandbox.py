@@ -14,6 +14,7 @@ enough to act on, and nothing in them can reach a real person:
                       no method to move, edit or delete an event.
   * FollowupStore   — a JSON task list for follow-ups.
   * ApprovalQueue   — drafts waiting for a human's yes/no.
+  * ChangeProposals — "sandbox PRs": a described docs edit, never applied.
 
 Every write is atomic (tmp file + rename).
 """
@@ -236,6 +237,31 @@ class ApprovalQueue:
 
 
 # ---------------------------------------------------------------------------
+class ChangeProposals:
+    """Sandbox pull requests: a described edit, never applied to a repo."""
+
+    def __init__(self, path: Path, reset: bool = False):
+        self.path = Path(path)
+        self.items: list = [] if reset else _read_json(self.path, [])
+        if reset or not self.path.exists():
+            _write_json(self.path, self.items)
+
+    def add(self, email_id: str, file: str, change: str, reason: str) -> dict:
+        record = {
+            "id": f"pr-{len(self.items) + 1}",
+            "email_id": email_id,
+            "file": file,
+            "change": change,
+            "reason": reason,
+            "status": "open (sandbox proposal; nothing was changed in any repository)",
+            "created_at": _now(),
+        }
+        self.items.append(record)
+        _write_json(self.path, self.items)
+        return record
+
+
+# ---------------------------------------------------------------------------
 class SandboxWorld:
     """All sandbox services for one output directory."""
 
@@ -250,3 +276,4 @@ class SandboxWorld:
         self.calendar = SandboxCalendar(self.root / "calendar.json", seed_events, reset=reset)
         self.followups = FollowupStore(self.root / "followups.json", reset=reset)
         self.approvals = ApprovalQueue(self.root / "approvals.json", reset=reset)
+        self.changes = ChangeProposals(self.root / "changes.json", reset=reset)

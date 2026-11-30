@@ -52,8 +52,8 @@ def render(status: dict) -> str:
         f"sent {status.get('sent', 0)}   holds {status.get('holds', 0)}   "
         f"follow-ups {status.get('followups', 0)}   awaiting approval {status.get('approvals', 0)}   "
         f"blocked {status.get('blocked', 0)}",
-        f"refused {status.get('refusals', 0)}   needs human {status.get('needs_human', 0)}   "
-        f"drafts {status.get('drafts', 0)}",
+        f"blocked mail {status.get('refusals', 0)}   planted ignored {status.get('planted', 0)}   "
+        f"proposals {status.get('proposals', 0)}   for your decision {status.get('needs_human', 0)}",
         f"LLM calls {status.get('llm_calls', 0)}   tokens {status.get('tokens_in', 0)}/"
         f"{status.get('tokens_out', 0)}   cost so far ${status.get('cost_usd', 0.0):.4f}",
         "",

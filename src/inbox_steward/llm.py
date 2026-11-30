@@ -1,4 +1,4 @@
-"""Optional OpenAI-compatible LLM client (judges for the triage panel).
+"""Optional OpenAI-compatible LLM client (the triage judge, judge.py).
 
 Used ONLY when OPENAI_API_KEY is set. Implemented with urllib from the
 standard library, so the project has zero hard dependencies. Any failure
@@ -168,17 +168,19 @@ class LLMClient:
             vote = {"category": category, "confidence": confidence}
             if with_reason:
                 vote["reason"] = str(parsed.get("reason", ""))[:300]
+                vote["flag"] = parsed.get("flag") is True or str(parsed.get("flag")).lower() == "true"
+                vote["flag_reason"] = str(parsed.get("flag_reason", "") or "")[:200]
             return vote
         except Exception:
             return None
 
     def judge_classification(self, email: Email, system_prompt: str) -> dict | None:
-        """One panel judge's vote for an email.
+        """The LLM judge's vote for an email (judge.py).
 
         Returns {'category': ..., 'confidence': ..., 'reason': ...} or
         None on any failure (timeout, bad JSON, unknown category,
-        out-of-range confidence) — the panel treats None as 'no vote'
-        and the caller falls back to the rule engine.
+        out-of-range confidence) — the caller then falls back to the
+        rule engine.
         """
         content = self._chat(
             system_prompt,

@@ -1,1 +1,15 @@
-[]
+[
+  {
+    "id": "fu-1",
+    "email_id": "17-ci-build-log",
+    "title": "Fix the timezone-dependent test (17-ci-build-log.txt)",
+    "items": [
+      "src/dates.test.ts > formatDue > formats a UTC deadline as a local date",
+      "a timezone-dependent test. The run uses TZ=Pacific/Auckland, and the date is off by exactly one day, so a UTC deadline is being formatted in local time. Fix the test or the formatter (format in UTC / pin TZ); the tests are not broken and must not be deleted"
+    ],
+    "due": "",
+    "owner": "Andy",
+    "status": "open",
+    "created_at": "2026-11-30T07:20:49+00:00"
+  }
+]

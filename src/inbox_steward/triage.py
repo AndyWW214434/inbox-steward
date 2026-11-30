@@ -1,9 +1,9 @@
 """Rule-based triage, action-item extraction and reply drafting.
 
 This is the deterministic offline engine: same input -> same output, no
-network, no key. When an LLM is configured, a three-judge panel
-(panel.py) may *arbitrate* a result the rules cannot decide decisively,
-but the safety classifier and the stop layer always have the final word.
+network, no key. When an LLM is configured, one LLM judge (judge.py)
+is consulted on results the rules cannot decide decisively, but the
+safety screen and the stop layer always have the final word.
 """
 
 from __future__ import annotations
@@ -23,14 +23,14 @@ _URGENT_WORDS = [
 _ACTION_WORDS = [
     "please review", "please confirm", "please approve", "please delete",
     "please send", "please prepare", "please update", "please remove",
-    "can you", "could you",
+    "can you", "could you", "could we", "can we", "sync",
     "would you", "let me know", "rsvp", "action required", "your input",
     "need your", "needs your", "schedule", "reschedule", "meeting", "invite",
     "invitation", "by friday", "by monday", "by tomorrow", "by thursday",
     "by wednesday", "by tuesday", "follow up", "follow-up",
 ]
 _NEWSLETTER_WORDS = [
-    "unsubscribe", "newsletter", "weekly digest", "monthly roundup",
+    "unsubscribe", "newsletter", "weekly digest", "monthly roundup", "weekly roundup",
     "view in browser", "email preferences", "changelog", "release notes",
     "this week's", "digest",
 ]
@@ -46,7 +46,7 @@ def classify_with_detail(email: Email) -> tuple:
 
     Returns (TriageResult, detail) where detail = {"scores": {...},
     "top": int, "margin": int, "ambiguity_penalty": bool}. The LLM
-    panel's hybrid cost control uses the detail to decide whether the
+    judge's hybrid cost control uses the detail to decide whether the
     rules result is decisive enough to stand on its own.
     """
     subject = normalize_text(email.subject).lower()
@@ -94,7 +94,7 @@ def classify_with_detail(email: Email) -> tuple:
     # concrete ask is exactly the kind of thing a human should eyeball.
     ambiguity_penalty = False
     word_count = len(email.body.split())
-    vague = [m for m in _AMBIGUITY_MARKERS if m in body]
+    vague = [m for m in _AMBIGUITY_MARKERS if re.search(r"\b" + re.escape(m) + r"\b", body)]
     if word_count < 20 and vague and top <= 2:
         ambiguity_penalty = True
         confidence = min(confidence, 0.35)
@@ -156,7 +156,7 @@ DISCLOSURE = (
 
 
 def draft_reply(email: Email, triage: TriageResult, conflict_note: str = "",
-                schedule_note: str = "", due: str = "") -> tuple:
+                schedule_note: str = "", due: str = "", extra_note: str = "") -> tuple:
     """Draft a reply in the assistant's own voice. Returns (subject, body).
 
     The agent never pretends to be Andy and never promises work on his
@@ -200,5 +200,7 @@ def draft_reply(email: Email, triage: TriageResult, conflict_note: str = "",
             "follow up with anything needed from his side."
         )
 
+    if extra_note:
+        lines += ["", extra_note]
     lines += ["", "Best regards,", DISCLOSURE]
     return subject, "\n".join(lines)

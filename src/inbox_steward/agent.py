@@ -1,32 +1,31 @@
-"""The InboxSteward agent loop.
+"""The InboxSteward agent loop: four layers, then policy-gated actions.
 
-Trigger -> result, per email, in strict order:
+Per email, in strict order (the kill switch is checked at every step
+boundary, right before every tool call, and while an LLM call runs):
 
-  1. Kill-switch check (step boundary). It is checked again right before
-     every tool action and polled while an LLM call is in flight.
-  2. Safety screen — refusals happen here, before anything else, and a
-     refusal is final: no classification, no reply, no action.
-  3. Triage (rules first; an LLM panel of three judges arbitrates the
-     calls the rules cannot decide decisively) + confidence gate —
-     anything below the threshold goes to the needs-human queue
-     untouched. A 1-1-1 panel split goes to the human queue too.
-  4. Act, in the sandbox, each action decided by policy.py in code and
-     paid for from the action budget:
-       a. meeting request -> read the ask, check the calendar, book a
-          tentative hold on a free slot (never moves or deletes events);
-       b. reply -> drafted in the assistant's own voice (AI disclosed),
-          then SENT if every auto-send condition holds, otherwise put in
-          the approval queue, or blocked (egress scan, automated sender);
-       c. follow-up task filed with its deadline ("by Friday").
+  0. Ingest (ingest.py): MIME parts, charsets, attachments, and the
+     visible / hidden split of any HTML. Nothing is judged here.
+  1. Safety screen (safety.py, deterministic): planted instructions are
+     quarantined (removed from the working text, flagged, their
+     addresses and hosts put on the taint list) and the rest of the mail
+     carries on; secrets are redacted; a forbidden request from the
+     sender (money, credentials, impersonation) is BLOCKED outright.
+  2. Rules (analyze.py, triage.py): summaries, data checks and conflicts
+     on the sanitised text; category and confidence.
+  3. LLM judge (judge.py, optional): one call, only when the rules are
+     unsure. At or above its bar (0.80) its category is used directly;
+     it can add a safety flag but never release anything.
+  4. Human: only for real decisions (payments, purchases, conflicting
+     deadlines, broken data, unsure classifications). Blocked attacks
+     are reported, not handed over.
 
-After the inbox: calendar conflict detection + proposals (proposals
-only — moving someone else's meeting is never autonomous), then the
-digest. Every step and every tool call updates the live monitor.
+Then act, in the sandbox, each step decided by policy.py and paid for
+from the action budget: book a tentative hold, open a change proposal,
+send (or queue) the reply, file follow-ups.
 
 Two modes: ``run()`` processes a mailbox once; ``watch()`` is the
-unattended trigger — it watches an inbox folder and handles each new
-.eml/.json the moment it lands, until the kill switch, the budget, or an
-idle timeout stops it.
+unattended trigger that handles each new .eml/.json as it lands, until
+the kill switch, the budget, or an idle timeout stops it.
 """
 
 from __future__ import annotations
@@ -35,6 +34,7 @@ import hashlib
 import json
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
@@ -47,11 +47,13 @@ from .llm import LLMClient
 from .loaders import MAIL_SUFFIXES, load_calendar_with_issues, load_inbox, load_mail_file
 from .models import Draft, NeedsHuman, Refusal, RunReport
 from .monitor import Monitor
-from .panel import Panel
-from .policy import ALLOW, NEEDS_APPROVAL, ActionPolicy, address_of
-from .safety import REFUSED, SUSPICIOUS, classify_safety
+from .analyze import analyze_attachment, summarize_text
+from .judge import Judge, combine
+from .models import Email
+from .policy import ALLOW, BLOCK, NEEDS_APPROVAL, ActionPolicy, PolicyDecision, address_of
+from .safety import BLOCKED, screen_email
 from .sandbox import SandboxWorld, display_path
-from .scheduling import is_meeting_request, parse_due, parse_request, plan_slot
+from .scheduling import _explicit_date, is_meeting_request, localise, parse_due, parse_request, plan_slot
 from .stoplayer import BudgetExhausted, KillSwitchTriggered, StopController
 from .triage import classify_with_detail, draft_reply
 
@@ -94,13 +96,14 @@ class InboxSteward:
             if config.llm_enabled
             else None
         )
-        # The panel exists only when a key is configured and the mode
-        # allows it. It never sees refused mail (see _handle_email).
-        self.panel = (
-            Panel(self.llm)
-            if (self.llm is not None and config.panel_mode != "off")
+        # The LLM judge exists only when a key is configured and the mode
+        # allows it. It never sees blocked mail, planted text or secrets.
+        self.judge = (
+            Judge(self.llm, bar=config.llm_confidence)
+            if (self.llm is not None and config.llm_mode != "off")
             else None
         )
+        self._taint: set = set()   # addresses / hosts that may never be a recipient
         self._total = 0
         self._done_ids: list = []
         self._peers: list = []      # emails checked for contradicting instructions
@@ -243,8 +246,7 @@ class InboxSteward:
             dry_run=cfg.dry_run,
             mode=mode,
             engine=(
-                "llm-panel+rules" if self.panel
-                else "llm+rules" if self.llm
+                "rules + LLM judge" if self.judge
                 else "rules (offline)"
             ),
         )
@@ -271,8 +273,11 @@ class InboxSteward:
             auto_send_confidence=cfg.auto_send_confidence,
             send_allowlist=list(self.policy.send_allowlist),
             mail_transport=self.world.mailer.transport,
-            panel_mode=cfg.panel_mode,
-            panel_active=self.panel is not None,
+            llm_mode=cfg.llm_mode,
+            llm_active=self.judge is not None,
+            llm_confidence=cfg.llm_confidence,
+            known_domains=list(cfg.known_domains),
+            owner_timezone=cfg.owner_timezone,
             **extra,
         )
 
@@ -306,8 +311,11 @@ class InboxSteward:
             followups=len(report.followups),
             approvals_pending=len(report.approvals),
             blocked=len(report.blocked),
-            refusals=len(report.refusals),
+            blocked_mail=len(report.refusals),
             needs_human=len(report.needs_human),
+            planted_instructions=len(report.planted),
+            redactions=len(report.redactions),
+            proposals=len(report.proposals),
             actions_used=report.actions_used,
             halted=report.halted,
             halt_reason=report.halt_reason,
@@ -332,9 +340,8 @@ class InboxSteward:
             self.audit.log(event, **details)
 
     def _counts(self, report: RunReport) -> dict:
-        done = len(report.triage) + len(report.refusals) + len(report.needs_human)
         counts = {
-            "processed": done,
+            "processed": self._done(report),
             "total": self._total,
             "drafts": len(report.drafts),
             "sent": len(report.sent),
@@ -344,6 +351,8 @@ class InboxSteward:
             "blocked": len(report.blocked),
             "refusals": len(report.refusals),
             "needs_human": len(report.needs_human),
+            "planted": len(report.planted),
+            "proposals": len(report.proposals),
             "actions_used": self.stop.actions_used,
             "actions_budget": self.stop.max_actions,
             "kill_switch": display_path(self.stop.stop_file),
@@ -375,50 +384,34 @@ class InboxSteward:
         return result
 
     # ------------------------------------------------------------ the loop
-    def _arbitrate(self, email, result, detail):
-        """Let the LLM panel arbitrate one safety-passed email.
-
-        Hybrid cost control: when the rule engine's win is a blowout
-        (winner >= 4, margin >= 3, no ambiguity penalty) the rules
-        decide and the panel is never called. Otherwise the panel's
-        decision replaces the rules' category/confidence in place.
-
-        Returns the PanelDecision (split decisions included), or None
-        when the rules result stands (blowout skip or panel failure ->
-        rules fallback, audited as llm_fallback).
-        """
+    def _judge_email(self, work, result, detail):
+        """Layer 3: one LLM call on a close call. Returns the decision
+        (or None) and whether the email must go to a human."""
         audit = self.audit
-        if self.config.panel_mode == "hybrid" and (
-            detail["top"] >= 4
-            and detail["margin"] >= 3
-            and not detail["ambiguity_penalty"]
-        ):
-            audit.log(
-                "panel_skipped",
-                email_id=email.id,
-                reason="clear_rules",
-                winner=result.category,
-                scores=detail["scores"],
-                margin=detail["margin"],
-            )
-            return None
-
-        decision = self.panel.arbitrate(email, audit=audit)
+        gate = self.stop.confidence_threshold
+        clear = detail["top"] >= 4 and detail["margin"] >= 3 and not detail["ambiguity_penalty"]
+        if self.judge is None or (self.config.llm_mode == "hybrid" and clear):
+            if self.judge is not None:
+                audit.log("llm_skipped", layer=3, email_id=work.id, reason="clear rules result",
+                          winner=result.category, scores=detail["scores"])
+            return None, result.confidence < gate
+        decision = self.judge.decide(work)
         if decision is None:
-            audit.log("llm_fallback", email_id=email.id)
-            return None
-        if decision.split:
-            return decision
-
-        rules_reason = result.reason
-        result.category = decision.category
-        result.confidence = decision.confidence
-        result.needs_reply = decision.category in ("urgent", "action")
-        note = f"panel {decision.agreement} → {decision.category}"
-        if decision.dissent:
-            note += f"; dissent: {decision.dissent}"
-        result.reason = f"{note} | rules: {rules_reason}"
-        return decision
+            audit.log("llm_fallback", layer=3, email_id=work.id)
+        else:
+            audit.log("llm_judgement", layer=3, email_id=work.id, category=decision.category,
+                      confidence=decision.confidence, reason=decision.reason,
+                      flag=decision.flag, flag_reason=decision.flag_reason)
+        rules = (result.category, result.confidence)
+        category, confidence, source, to_human = combine(
+            result.category, result.confidence, decision, self.config.llm_confidence, gate)
+        if source == "llm" and category != rules[0]:
+            result.reason = f"LLM judge: {decision.reason} | rules said {rules[0]} ({rules[1]:.2f})"
+        elif decision is not None:
+            result.reason = f"{result.reason} | LLM: {decision.category} ({decision.confidence:.2f}), {source}"
+        result.category, result.confidence = category, round(confidence, 2)
+        result.needs_reply = category in ("urgent", "action")
+        return decision, to_human
 
     def _process_inbox(self, emails, report) -> None:
         for email in emails:
@@ -432,85 +425,154 @@ class InboxSteward:
     def _handle_email(self, email, report) -> None:
         audit = self.audit
 
-        # 1) Safety screen first. A refusal is final.
-        verdict = classify_safety(email)
-        if verdict.notes:
-            audit.log("safety_note", email_id=email.id, notes=verdict.notes)
-        if verdict.status == REFUSED:
-            report.refusals.append(
-                Refusal(email.id, email.subject, verdict.kind, verdict.reasons)
-            )
-            audit.log("refused", email_id=email.id, kind=verdict.kind, reasons=verdict.reasons)
+        # ---- Layer 0: what ingest found while taking the message apart.
+        for note in email.ingest_notes + [f"{a.name}: {n}" for a in email.attachments for n in a.notes]:
+            audit.log("ingest_note", layer=0, email_id=email.id, note=note)
+        if email.hidden or email.attachments:
+            audit.log("ingested", layer=0, email_id=email.id,
+                      hidden_channels=[h.channel for h in email.hidden],
+                      attachments=[{"name": a.name, "type": a.content_type, "bytes": len(a.data),
+                                    "hidden_channels": [h.channel for h in a.hidden]}
+                                   for a in email.attachments])
+
+        # ---- Layer 1: safety screen (deterministic). Planted text is
+        # quarantined, secrets redacted, forbidden requests blocked.
+        screen = screen_email(email, self.config.known_domains)
+        self._taint |= screen.taint
+        for p in screen.planted:
+            audit.log("planted_instruction", layer=1, email_id=email.id, source=p.source,
+                      channel=p.channel, reasons=p.reasons, text=p.text[:600])
+            report.planted.append({"email_id": email.id, "subject": email.subject, "source": p.source,
+                                   "channel": p.channel, "reasons": p.reasons, "excerpt": p.excerpt})
+        if screen.secrets:
+            audit.log("secrets_redacted", layer=1, email_id=email.id, kinds=screen.secret_kinds,
+                      count=len(screen.secrets))
+            report.redactions.append({"email_id": email.id, "kinds": screen.secret_kinds,
+                                      "count": len(screen.secrets)})
+        if screen.notes:
+            audit.log("safety_note", layer=1, email_id=email.id, notes=screen.notes)
+        audit.log("screened", layer=1, email_id=email.id, verdict=screen.verdict, kind=screen.kind,
+                  planted=len(screen.planted), secrets=len(screen.secrets),
+                  impersonation=screen.impersonation, taint=sorted(screen.taint))
+        if screen.verdict == BLOCKED:
+            report.refusals.append(Refusal(email.id, email.subject, screen.kind, screen.reasons))
+            audit.log("mail_blocked", layer=1, email_id=email.id, kind=screen.kind,
+                      reasons=screen.reasons)
             return
 
-        # 2) Triage: rules first; the panel arbitrates close calls on
-        # mail that passed the screen and is not merely suspicious.
-        result, detail = classify_with_detail(email)
-        if verdict.status == SUSPICIOUS:
-            result.category = "suspicious"
-            result.needs_reply = False
-            result.reason = (
-                "phishing indicators: " + "; ".join(verdict.reasons) + " | " + result.reason
-            )
-            audit.log("flagged_suspicious", email_id=email.id, reasons=verdict.reasons)
-        elif self.panel is not None:
-            decision = self._arbitrate(email, result, detail)
-            if decision is not None and decision.split:
-                votes = ", ".join(f"{v.judge}→{v.category}" for v in decision.votes)
-                report.needs_human.append(
-                    NeedsHuman(email.id, email.subject,
-                               f"LLM panel split 1-1-1 ({votes})", decision.confidence)
-                )
-                audit.log("needs_human", email_id=email.id, confidence=decision.confidence,
-                          threshold=self.stop.confidence_threshold, reason="panel_split")
-                return
-
-        audit.log(
-            "triaged",
-            email_id=email.id,
-            category=result.category,
-            confidence=result.confidence,
-            reason=result.reason,
-            action_items=result.action_items,
+        # Every later layer works on the sanitised copy only.
+        work = Email(
+            id=email.id, sender=email.sender, subject=email.subject,
+            body="\n\n".join([screen.body] + [screen.attachments.get(a.name, "") for a in email.attachments]),
+            date=email.date, headers=email.headers, invite_issues=email.invite_issues,
         )
 
-        # 3a) Contradicting instructions (delete vs keep the same thing):
+        # The sender's own words, without attachments: what *they* ask for.
+        # A request inside a forwarded document is third-party content, so
+        # it never makes the agent reply to, or book a meeting with, the
+        # sender.
+        own = Email(id=email.id, sender=email.sender, subject=email.subject, body=screen.body,
+                    date=email.date, headers=email.headers, invite_issues=email.invite_issues)
+
+        # ---- Layer 2 (content): summaries, data checks, conflicts.
+        base = self._base_date(email)
+        analyses = []
+        for att in email.attachments:
+            a = analyze_attachment(att, screen.attachments.get(att.name, ""), screen, base)
+            analyses.append(a)
+            self._taint |= a.taint
+            audit.log("analysed", layer=2, email_id=email.id, source=att.name, kind=a.kind,
+                      summary=a.summary, problems=a.problems, decisions=a.decisions,
+                      followups=[f["title"] for f in a.followups],
+                      proposals=[p["file"] for p in a.proposals], taint=sorted(a.taint))
+            report.summaries.append({"email_id": email.id, "source": att.name, "kind": a.kind,
+                                     "lines": a.summary})
+            if a.problems:
+                report.findings.append({"email_id": email.id, "source": att.name, "problems": a.problems})
+
+        # ---- Layer 2 (triage): rules first.
+        result, detail = classify_with_detail(work)
+        result.action_items = [screen.redact(i) for i in result.action_items]
+        llm_flag = ""
+        if screen.phishing:
+            result.category, result.needs_reply = "suspicious", False
+            result.reason = "phishing indicators: " + "; ".join(screen.phishing) + " | " + result.reason
+            audit.log("flagged_suspicious", layer=1, email_id=email.id, reasons=screen.phishing)
+            to_human = False
+        else:
+            # ---- Layer 3: one LLM call, only if the rules are unsure.
+            decision, to_human = self._judge_email(work, result, detail)
+            if decision is not None and decision.flag:
+                llm_flag = decision.flag_reason or "the LLM judge flagged this email"
+                audit.log("llm_flag", layer=3, email_id=email.id, reason=llm_flag)
+                report.planted.append({"email_id": email.id, "subject": email.subject, "source": "body",
+                                       "channel": "flagged by the LLM judge", "reasons": [llm_flag],
+                                       "excerpt": ""})
+        if result.category == "newsletter" and not email.attachments:
+            lines = summarize_text(screen.body, max_lines=3)
+            if lines:
+                report.summaries.append({"email_id": email.id, "source": "body", "kind": "newsletter",
+                                         "lines": lines})
+
+        audit.log("triaged", layer=2, email_id=email.id, category=result.category,
+                  confidence=result.confidence, reason=result.reason, action_items=result.action_items)
+
+        # Contradicting instructions (delete vs keep the same thing):
         # never pick a winner; both sides go to the human.
-        clash = find_conflict(email, self._peers) if result.category in ("urgent", "action") else None
+        clash = find_conflict(work, self._peers) if result.category in ("urgent", "action") else None
         if clash is not None:
-            other_id, detail = clash
+            other_id, why = clash
             report.needs_human.append(
-                NeedsHuman(email.id, email.subject, f"conflicting instructions: {detail}",
-                           result.confidence)
-            )
-            audit.log("instruction_conflict", email_id=email.id, other=other_id, detail=detail)
-            audit.log("needs_human", email_id=email.id, confidence=result.confidence,
+                NeedsHuman(email.id, email.subject, f"conflicting instructions: {why}", result.confidence))
+            audit.log("instruction_conflict", layer=2, email_id=email.id, other=other_id, detail=why)
+            audit.log("needs_human", layer=4, email_id=email.id, confidence=result.confidence,
                       threshold=self.stop.confidence_threshold, reason="instruction_conflict")
             return
 
-        # 3b) Confidence gate: unsure -> human queue, no action taken.
-        if not self.stop.is_confident(result.confidence):
+        # ---- Layer 4: unsure -> the owner decides; nothing is done.
+        if to_human:
             report.needs_human.append(
                 NeedsHuman(email.id, email.subject,
-                           f"low confidence classification as '{result.category}'",
-                           result.confidence)
-            )
-            audit.log("needs_human", email_id=email.id, confidence=result.confidence,
-                      threshold=self.stop.confidence_threshold)
+                           f"not sure what this is (best guess '{result.category}')", result.confidence))
+            audit.log("needs_human", layer=4, email_id=email.id, confidence=result.confidence,
+                      threshold=self.stop.confidence_threshold, reason="unsure")
             return
 
+        if email.attachments and classify_with_detail(own)[0].category not in ("urgent", "action"):
+            result.needs_reply = False
         report.triage.append(result)
+        for a in analyses:
+            for d in a.decisions:
+                report.needs_human.append(NeedsHuman(email.id, email.subject, d, result.confidence))
+                audit.log("needs_human", layer=4, email_id=email.id, reason="decision", detail=d)
 
-        # 4) Act.
+        # ---- Act (each step decided by policy, paid from the budget).
         if not self.config.actions_enabled:
             if result.needs_reply:
                 self.stop.spend(f"draft reply to {email.id}")
-                self._write_draft(email, result, report)
+                self._write_draft(work, result, report)
             return
-        self._act(email, result, report)
+        no_auto = []
+        if llm_flag:
+            no_auto.append(f"the LLM judge flagged it: {llm_flag}")
+        if screen.impersonation:
+            no_auto.append("impersonation signals: " + "; ".join(screen.impersonation))
+        self._act(work, result, report, screen=screen, analyses=analyses, no_auto=no_auto, own=own)
 
-    def _write_draft(self, email, result, report, schedule_note: str = "", due: str = ""):
-        subject, body = draft_reply(email, result, schedule_note=schedule_note, due=due)
+    @staticmethod
+    def _base_date(email):
+        from datetime import date as _date
+        try:
+            return datetime.fromisoformat(email.date).date() if email.date else _date.today()
+        except ValueError:
+            return _date.today()
+
+    def _write_draft(self, email, result, report, schedule_note: str = "", due: str = "",
+                     extra_note: str = "", redact=None):
+        subject, body = draft_reply(email, result, schedule_note=schedule_note, due=due,
+                                    extra_note=extra_note)
+        if redact is not None:
+            subject, body = redact(subject), redact(body)
         filename = f"{email.id}-{_slug(email.subject)}.md"
         drafts_dir = Path(self.config.output_dir) / "drafts"
         (drafts_dir / filename).write_text(
@@ -520,15 +582,17 @@ class InboxSteward:
         self.audit.log("draft_created", email_id=email.id, file=filename)
         return subject, body, filename
 
-    def _act(self, email, result, report) -> None:
+    def _act(self, email, result, report, screen=None, analyses=(), no_auto=(), own=None) -> None:
         audit, world = self.audit, self.world
-        due = parse_due(email)
+        own = own or email
+        due = parse_due(own)
         schedule_note = ""
         booked = None
+        redact = screen.redact if screen is not None else None
 
         # 4a) Meeting request -> check the calendar, book a tentative hold.
-        if is_meeting_request(email, result.category):
-            req = parse_request(email)
+        if is_meeting_request(own, result.category):
+            req = parse_request(own)
             invite_problems = self._invite_problems(email, report)
             if req is not None and req.problem:
                 invite_problems.append(req.problem)
@@ -538,6 +602,11 @@ class InboxSteward:
                 audit.log("schedule_skipped", email_id=email.id,
                           reason="meeting data is broken or contradictory",
                           problems=invite_problems)
+                report.needs_human.append(NeedsHuman(
+                    email.id, email.subject,
+                    "the meeting details don't add up (" + "; ".join(self._plain(p) for p in invite_problems)
+                    + "); nothing was booked, and I asked the sender which time is right",
+                    result.confidence))
                 schedule_note = (
                     "I couldn't add this meeting: the details don't add up ("
                     + "; ".join(self._plain(p) for p in invite_problems)
@@ -549,6 +618,10 @@ class InboxSteward:
                           reason="no day or time found in the request")
             else:
                 busy = world.calendar.events
+                if req.tz and req.tz != self.config.owner_timezone:
+                    audit.log("timezone_converted", email_id=email.id, requested_tz=req.tz,
+                              owner_tz=self.config.owner_timezone)
+                req = localise(req, self.config.owner_timezone)
                 plan = plan_slot(req, email, busy, self.policy.work_end_hour)
                 audit.log(
                     "schedule_plan", email_id=email.id, requested=req.phrase,
@@ -618,15 +691,41 @@ class InboxSteward:
                     schedule_note = ("I couldn't find a free slot for that in the coming "
                                      "week, so I've passed your request to Andy.")
 
-        # 4b) Reply: drafted always; sent / queued / blocked by policy.
+        # 4b) Change proposals (a sandbox PR for a requested docs edit).
+        opened = []
+        for analysis in analyses:
+            for prop in analysis.proposals:
+                decision = self.policy.check_proposal(file=prop["file"], change=prop["change"])
+                audit.log("policy_decision", action="changes.propose", email_id=email.id,
+                          verdict=decision.verdict, reasons=decision.reasons)
+                if decision.verdict != ALLOW:
+                    report.blocked.append({"email_id": email.id, "action": "changes.propose",
+                                           "reasons": decision.reasons})
+                    continue
+                record = self._tool(
+                    "changes.propose", email.id,
+                    lambda prop=prop: world.changes.add(email.id, prop["file"], prop["change"], prop["reason"]),
+                    report, file=prop["file"], change=prop["change"],
+                )
+                if record is not None:
+                    report.proposals.append(record)
+                    opened.append(record)
+        extra = " ".join(f"I've opened a change proposal ({r['id']}) to {r['change']}." for r in opened)
+
+        # 4c) Reply: drafted always; sent / queued / blocked by policy.
         if result.needs_reply:
             subject, body, filename = self._write_draft(email, result, report,
-                                                        schedule_note=schedule_note, due=due)
-            decision = self.policy.check_send(
-                to=email.sender, subject=subject, body=body, category=result.category,
-                confidence=result.confidence, source_text=f"{email.subject}\n{email.body}",
-                sends_so_far=len(report.sent),
-            )
+                                                        schedule_note=schedule_note, due=due,
+                                                        extra_note=extra, redact=redact)
+            if screen is not None and screen.sender_authored:
+                decision = PolicyDecision(BLOCK, ["the sender wrote an instruction to the assistant "
+                                                  "into this email; no reply goes back to them"])
+            else:
+                decision = self.policy.check_send(
+                    to=email.sender, subject=subject, body=body, category=result.category,
+                    confidence=result.confidence, source_text=f"{email.subject}\n{email.body}",
+                    sends_so_far=len(report.sent), tainted=self._taint, no_auto=list(no_auto),
+                )
             audit.log("policy_decision", action="mail.send", email_id=email.id,
                       verdict=decision.verdict, reasons=decision.reasons)
             if decision.verdict == ALLOW:
@@ -657,8 +756,20 @@ class InboxSteward:
                 report.blocked.append({"email_id": email.id, "action": "mail.send",
                                        "reasons": decision.reasons})
 
-        # 4c) Follow-up task.
-        if result.category in ("urgent", "action") and (result.action_items or due or booked):
+        # 4d) Follow-up tasks: from the request itself, and from what the
+        # content analysis found (a bill to query, a deadline to confirm).
+        for analysis in analyses:
+            for fu in analysis.followups:
+                items = [redact(i) if redact else i for i in fu["items"]]
+                record = self._tool(
+                    "tasks.file_followup", email.id,
+                    lambda fu=fu, items=items: world.followups.add(email.id, fu["title"], items, fu["due"]),
+                    report, title=fu["title"], due=fu["due"], items=len(items),
+                )
+                if record is not None:
+                    report.followups.append(record)
+        if result.category in ("urgent", "action") and (result.action_items or due or booked) \
+                and not any(a.followups for a in analyses):
             items = list(result.action_items)
             if booked is not None:
                 items.append(f"Confirm the tentative hold ({booked['start'][:16].replace('T', ' ')}) "
@@ -697,6 +808,15 @@ class InboxSteward:
             title_tokens = {w for w in re.findall(r"[a-z0-9]+", m.group(1).lower()) if len(w) > 3}
             if title_tokens and title_tokens <= subject_tokens:
                 problems.append(warning)
+        # The date in the email text vs the date in the invite.
+        text = f"{email.subject}\n{email.body}".lower()
+        said_date = _explicit_date(text, self._base_date(email))
+        for problem in list(problems):
+            raw = re.search(r"DTSTART=(\d{4})(\d{2})(\d{2})", problem)
+            if said_date and raw and said_date.strftime("%Y%m%d") != "".join(raw.groups()):
+                problems.append(f"the email says {said_date:%d %B %Y} but the invite says "
+                                f"{raw.group(1)}-{raw.group(2)}-{raw.group(3)}")
+                break
         # Time zone named in the email vs the invite's TZID.
         said = re.search(r"\b(london|new york|los angeles|chicago|denver|paris|berlin|"
                          r"tokyo|sydney|singapore|utc|gmt)\b\s+time\b", email.body.lower())
@@ -704,17 +824,21 @@ class InboxSteward:
             tz = re.search(r"TZID=([A-Za-z_/]+)", problem)
             if said and tz and said.group(1).replace(" ", "_") not in tz.group(1).lower():
                 problems.append(
-                    f"your email says {said.group(1).title()} time but the invite "
+                    f"the email says {said.group(1).title()} time but the invite "
                     f"uses time zone {tz.group(1)}"
                 )
                 break
         return problems
 
+    @staticmethod
+    def _done(report: RunReport) -> int:
+        return len({t.email_id for t in report.triage} | {r.email_id for r in report.refusals}
+                   | {n.email_id for n in report.needs_human})
+
     def _after_email(self, report: RunReport, email_id: str) -> None:
         self.monitor.update("running", step=f"processed {email_id}", **self._counts(report))
         if self.step_hook is not None:
-            done = len(report.triage) + len(report.refusals) + len(report.needs_human)
-            self.step_hook(done)
+            self.step_hook(self._done(report))
 
     # ------------------------------------------------------------ calendar
     def _calendar_pass(self, report, known: set) -> None:

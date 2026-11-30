@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "id": "fu-1",
+    "email_id": "01-meeting-request",
+    "title": "Quick sync on the Q1 roadmap?",
+    "items": [
+      "Confirm the tentative hold (2026-12-01 13:00) with mila@quillfeather.example.com"
+    ],
+    "due": "",
+    "owner": "Andy",
+    "status": "open",
+    "created_at": "2026-11-30T07:20:49+00:00"
+  }
+]

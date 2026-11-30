@@ -59,7 +59,8 @@ def _print_report(report, cfg: Config) -> None:
     print(f"  processed {report.processed} email(s): {len(report.sent)} sent, "
           f"{len(report.holds)} hold(s) booked, {len(report.followups)} follow-up(s), "
           f"{len(report.approvals)} awaiting approval, {len(report.blocked)} blocked, "
-          f"{len(report.refusals)} refused, {len(report.needs_human)} to a human, "
+          f"{len(report.refusals)} blocked mail, {len(report.planted)} planted instruction(s) ignored, "
+          f"{len(report.proposals)} change proposal(s), {len(report.needs_human)} for your decision, "
           f"{len(report.conflicts)} calendar conflict(s)")
     print(f"  action budget: {report.actions_used}/{report.actions_budget}"
           + (f"   LLM cost: ${report.llm_usage.get('cost_usd', 0):.4f}" if report.llm_usage else ""))
@@ -67,7 +68,7 @@ def _print_report(report, cfg: Config) -> None:
         print(f"  HALTED: {report.halt_reason}")
     print(f"  digest:    {out / 'digest.md'}")
     print(f"  audit:     {out / 'audit.log'}")
-    print(f"  sandbox:   {out / 'sandbox'}  (outbox/, calendar.json, followups.json, approvals.json)")
+    print(f"  sandbox:   {out / 'sandbox'}  (outbox/, calendar.json, followups.json, approvals.json, changes.json)")
     print(f"  monitor:   python run.py monitor --out {out}")
 
 

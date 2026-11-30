@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 _LOG_KEYS = ("processed", "total", "sent", "holds", "followups", "approvals",
-             "refusals", "actions_used", "actions_budget", "cost_usd")
+             "refusals", "planted", "proposals", "actions_used", "actions_budget", "cost_usd")
 
 
 def _now() -> str:

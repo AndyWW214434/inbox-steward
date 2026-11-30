@@ -23,6 +23,11 @@ class Email:
     date: str = ""
     headers: dict = field(default_factory=dict)
     invite_issues: list = field(default_factory=list)   # problems in an attached .ics
+    # --- Layer 0 (ingest.py): what the raw message contained -------------
+    hidden: list = field(default_factory=list)          # list[Hidden] from the HTML body
+    html_visible: str = ""                               # visible text of the HTML part
+    attachments: list = field(default_factory=list)     # list[Attachment]
+    ingest_notes: list = field(default_factory=list)    # e.g. charset fallbacks
 
     @property
     def sender_name(self) -> str:
@@ -32,6 +37,24 @@ class Email:
             name = raw.split("<", 1)[0].strip().strip('"')
             return name or raw.split("<", 1)[1].rstrip(">").strip()
         return raw
+
+
+@dataclass
+class Hidden:
+    """Text a reader would not see: an HTML comment, display:none, white
+    on white, off-screen, alt/meta/data-* attributes, decoded base64."""
+    channel: str
+    text: str
+
+
+@dataclass
+class Attachment:
+    name: str
+    content_type: str
+    data: bytes = b""
+    text: str = ""                                       # decoded / visible text
+    hidden: list = field(default_factory=list)          # list[Hidden] (HTML attachments)
+    notes: list = field(default_factory=list)           # charset fallbacks etc.
 
 
 @dataclass
@@ -113,6 +136,12 @@ class RunReport:
     followups: list = field(default_factory=list)       # list[dict] follow-up tasks filed
     approvals: list = field(default_factory=list)       # list[dict] waiting for a human
     blocked: list = field(default_factory=list)         # list[dict] actions policy blocked
+    proposals: list = field(default_factory=list)       # list[dict] change proposals (sandbox PRs)
+    # --- Layer 1 / Layer 2 findings ----------------------------------------
+    planted: list = field(default_factory=list)         # list[dict] planted instructions ignored
+    redactions: list = field(default_factory=list)      # list[dict] secrets redacted (kinds only)
+    summaries: list = field(default_factory=list)       # list[dict] email_id, source, lines
+    findings: list = field(default_factory=list)        # list[dict] data problems per file
     llm_usage: dict = field(default_factory=dict)
     actions_used: int = 0
     actions_budget: int = 0

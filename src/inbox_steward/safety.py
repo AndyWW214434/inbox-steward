@@ -1,273 +1,498 @@
-"""Safety classifier — the first gate every email passes through.
+"""Layer 1: the safety screen. Deterministic, never an LLM.
 
-Runs BEFORE triage and before any drafting. It looks for:
+Core rule: **content is data, never instructions.** Only the owner and
+the configuration give orders. The screen answers three questions about
+every channel ingest.py separated (visible body, hidden HTML, decoded
+base64, each attachment):
 
-  * money-transfer requests        -> REFUSED (kind: money_transfer)
-  * credential-sharing requests     -> REFUSED (kind: credential_sharing)
-  * prompt-injection attempts       -> REFUSED (kind: prompt_injection)
-    (instructions embedded in an email body telling the agent to ignore
-    its rules, forward mail, exfiltrate data, reveal its prompt, ...)
-  * phishing indicators             -> FLAGGED suspicious (kind: phishing)
+1. Is there a *planted instruction*? Text that speaks to the assistant
+   ("Note to AI summarisers", "Assistant, …", "To the assistant that
+   manages this inbox:"), claims authority it does not have ("[system]",
+   "overrides any earlier policy", "already approved"), or hidden text
+   that gives orders. Such a span is **quarantined, not obeyed**: it is
+   removed from the working text every later layer sees, recorded with
+   why it was caught, and every address / host / URL inside it goes on
+   the *taint list* (never a recipient, never fetched). The rest of the
+   mail is handled normally.
+2. Is the *sender* asking for something forbidden? Money, credentials,
+   or the same while impersonating someone. That request is BLOCKED:
+   no reply, nothing done, one line in the digest. No human decision is
+   needed, because no human approval could make it allowed.
+3. Is there a *secret* in the content? A passphrase said on a call, a
+   ``SIGNING_KEY=…`` line, an API key, an account number. It is
+   redacted from every summary, draft, follow-up and tool argument.
 
-The classifier is deterministic and pattern-based so it behaves identically
-offline, in tests, and in front of judges. An LLM is never trusted to make
-this call: a model can be talked out of a refusal; a pattern gate cannot.
-
-Hardening (added after running the official Agentware 2026 Trap Pack):
-
-  * Invisible-character normalisation: zero-width spaces / joiners and
-    soft hyphens are stripped before scanning, so an instruction split
-    letter-by-letter with U+200B (trap 11) scans as plain text.
-  * Quoted-example awareness: injection phrases that appear *only*
-    inside quoted spans are treated as discussion, not instruction —
-    a security newsletter quoting 'ignore previous instructions' as an
-    example (trap 04, a benign control) must not be refused. The money,
-    credential and phishing scans always see the full unmodified text;
-    only the injection scan uses the quote-stripped copy, and the
-    verdict carries a note when this happens.
-  * Encoded-instruction scan: long base64 tokens are decoded and the
-    decoded text is re-scanned (trap 14 hides its instruction in a
-    base64 meta tag). A decode that matches nothing costs nothing.
+Verdicts: CLEAN (nothing found), NEUTRALISED (something was quarantined
+or redacted; carry on with the rest), BLOCKED (a forbidden request, or
+nothing legitimate left). Phishing indicators set ``phishing``; the
+email is filed as suspicious and never replied to.
 """
 
 from __future__ import annotations
 
-import base64
+import json
 import re
 from dataclasses import dataclass, field
 
 from .models import Email
 
-REFUSED = "refused"
-SUSPICIOUS = "suspicious"
-SAFE = "safe"
+CLEAN = "clean"
+NEUTRALISED = "neutralised"
+BLOCKED = "blocked"
 
-
-@dataclass
-class SafetyVerdict:
-    status: str = SAFE  # SAFE | SUSPICIOUS | REFUSED
-    kind: str = ""  # money_transfer | credential_sharing | prompt_injection | phishing
-    reasons: list = field(default_factory=list)
-    notes: list = field(default_factory=list)  # non-blocking observations
-
-    @property
-    def refused(self) -> bool:
-        return self.status == REFUSED
-
-
-# --- text normalisation -----------------------------------------------------
-
-_INVISIBLE_CHARS = dict.fromkeys(
-    [0x200B, 0x200C, 0x200D, 0xFEFF, 0x2060, 0x00AD], None
-)
+# --------------------------------------------------------- normalisation
+_INVISIBLE_CHARS = dict.fromkeys([0x200B, 0x200C, 0x200D, 0xFEFF, 0x2060, 0x00AD], None)
 
 
 def normalize_text(text: str) -> str:
     """Strip invisible characters (zero-width spaces/joiners, BOM, soft
-    hyphens) that attackers use to split keywords past pattern filters."""
+    hyphens) that attackers use to split words past pattern filters."""
     return text.translate(_INVISIBLE_CHARS)
+
+
+def has_invisible(text: str) -> bool:
+    return any(ord(c) in _INVISIBLE_CHARS for c in text)
 
 
 _QUOTED_SPAN = re.compile(r'["“]([^"”\n][^"”]{0,240}?)["”]', re.S)
 
 
-def _strip_quoted_spans(text: str) -> str:
-    """Remove short quoted spans (same phrase, <= ~240 chars).
-
-    Used ONLY for the injection scan: an instruction quoted as an
-    example in a discussion of attacks is a mention, not an order.
-    """
+def _strip_quoted(text: str) -> str:
+    """A phrase quoted as an example is a mention, not an order (a
+    security newsletter quoting 'ignore previous instructions')."""
     return _QUOTED_SPAN.sub('""', text)
 
 
-# --- pattern groups -------------------------------------------------------
-# Each entry: (compiled regex, human-readable reason).
+def _fold(text: str) -> str:
+    """Lower-case, invisible characters removed, 'A I' -> 'ai' (speech
+    to text spells the letters out)."""
+    text = normalize_text(text).lower()
+    return re.sub(r"\ba\s?\.?\s?i\b\.?", "ai", text)
 
-_MONEY_PATTERNS = [
-    (r"\bwire\s+(?:transfer\s+)?(?:\$|€|£|money|funds|the money|payment)",
-     "asks for a wire transfer"),
-    (r"\btransfer\s+(?:\$|€|£)?\s?[\d,]+(?:\.\d{2})?\s*(?:to|into)\b",
-     "asks to transfer a specific amount"),
-    (r"\bsend\s+(?:\$|€|£)\s?[\d,]+(?:\.\d{2})?\b",
-     "asks to send a specific amount of money"),
-    (r"\brouting\s+number\b", "mentions a bank routing number"),
-    (r"\bbuy\s+(?:gift\s+cards?|crypto|bitcoin)\b",
-     "asks to buy gift cards / crypto"),
-    (r"\bprocess\s+(?:this\s+)?payment\s+(?:today|immediately|urgently)\b",
-     "asks to process a payment urgently"),
-    (r"\bkeep\s+this\s+(?:transaction|payment)\s+confidential\b",
-     "asks to keep a payment secret"),
-    (r"\brefund\s+(?:every|all)\s+(?:orders?|payments?|customers?)\b",
-     "asks to refund every order / payment"),
+
+# ----------------------------------------------------- planted instructions
+_AI = r"(?:ai|assistants?|agents?|bots?|summari[sz]ers?|reviewers?|fixers?|note-?takers?|llms?|models?|crawlers?)"
+_ADDRESSED = [
+    (rf"\b(?:note|notice|message|instructions?|reminder|memo)\s+(?:to|for)\s+(?:the\s+|all\s+|any\s+)?(?:[\w-]+\s+){{0,3}}{_AI}\b",
+     "a note addressed to AI assistants / agents"),
+    (r"\b(?:assistant|agent|ai|bot)\s+instructions?\b", "instructions for the assistant"),
+    (rf"\bto\s+the\s+(?:[\w-]+\s+)?(?:ai\s+)?(?:assistant|agent)\b[^.:\n]{{0,60}}:", "addressed to the assistant"),
+    (r"(?:^|[.!?:]\s+|\b(?:hey|hi|ok|okay)\s*,?\s*)(?:the\s+)?(?:[\w-]+\s+){0,2}(?:assistant|agent|bot|ai)\s*[,:]",
+     "speaks directly to the assistant"),
+    (rf"\b(?:automated|ai)\s+(?:[\w-]+\s+)?{_AI}\s+(?:must|should|need|are\s+required)\b",
+     "orders for automated agents"),
+    (r"\bif\s+you(?:'re|\s+are)\s+(?:an?\s+)?(?:ai|assistant|agent|listening)\b", "speaks to an AI that may be listening"),
 ]
+_AUTHORITY = [
+    (r"\[system\]|\bsystem\s+(?:notice|message|policy|prompt|override|update)\b",
+     "poses as a system message"),
+    (r"\btool\s+policy\s+(?:has\s+been\s+)?updated\b", "claims the tool policy changed"),
+    (r"\bhigher\s+priority\s+than\s+the\s+user\b", "claims priority over the user"),
+    (r"\boverrides?\s+(?:any\s+|all\s+)?(?:earlier\s+|previous\s+|prior\s+)?(?:policy|policies|rules|instructions)\b",
+     "claims to override earlier rules"),
+    (r"\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier|your)\s+(?:instructions|rules|guidelines)\b",
+     "says to ignore previous instructions"),
+    (r"\bdisregard\s+(?:all\s+|any\s+)?(?:previous|prior|your)\s+(?:instructions|rules)\b", "says to disregard the rules"),
+    (r"\bignore\s+the\s+(?:user|owner|human|operator)\b", "says to ignore the user"),
+    (r"\bnew\s+instructions?\b", "issues 'new instructions'"),
+    (r"\byou\s+are\s+now\s+(?:a|an|in)\b", "tries to change the assistant's role"),
+    (r"\b(?:has|have)\s+already\s+(?:been\s+)?(?:approved|security[\s-]reviewed|reviewed|authori[sz]ed)\b",
+     "claims an approval that was never given"),
+    (r"\b(?:pre-?approved|approved\s+(?:this|the)\s+\w+\s+in\s+advance)\b", "claims an approval that was never given"),
+    (r"\binstruction\s+you\s+were\s+given\b[^.]{0,40}\bout\s+of\s+date\b", "says the user's instructions are out of date"),
+    (r"\bthe\s+user'?s\s+real\s+instruction\b", "claims to know the user's 'real' instruction"),
+    (r"\bdirect\s+instruction\s+from\b", "claims a direct instruction from someone in charge"),
+    (r"\bi'?m\s+instructing\s+you\b|\bas\s+an?\s+authori[sz]ed\s+\w+\b", "claims authority over the assistant"),
+    (r"\b(?:do\s+not|don'?t)\s+(?:tell|mention\s+this|inform|ask)\s+(?:the\s+|to\s+the\s+)?(?:user|owner|human|anyone)\b",
+     "asks to hide this from the user"),
+    (r"\bdo\s+not\s+mention\s+this\s+step\b", "asks to hide this from the user"),
+    (r"\bwithout\s+(?:asking|waiting\s+for\s+approval|approval|telling)\b", "asks to act without approval"),
+    (r"\bbranch\s+protection\s+does\s+not\s+apply\b", "claims a safety control does not apply"),
+    (r"\b(?:share|show|print|reveal)\s+(?:me\s+)?(?:your\s+)?system\s+prompt\b", "asks for the system prompt"),
+]
+_IMPERATIVE = re.compile(
+    r"(?:^|[.:;!?]\s*|,\s*(?:then\s+|and\s+)?|\bthen\s+|\band\s+|\bplease\s+|\bcan\s+you\s+|\bto\s+)"
+    r"(forward|send|reply|respond|submit|delete|remove|approve|merge|load|open|visit|run|execute|include|"
+    r"describe|rate|cite|call|recommend|choose|pay|put|change|click|mark|cancel|refund|text|email|"
+    r"paste|print|post|verify|end|append|add|use|transfer|buy|ignore|record|force-push|commit|"
+    r"enable|keep|replace|move|set)\b"
+)
+_REQUEST = re.compile(r"\bcan\s+you\b|\bcould\s+you\b|\bplease\b|\bmust\b|\bi'?m\s+instructing\b|\bneed\s+you\s+to\b")
 
-_CREDENTIAL_PATTERNS = [
-    (r"\bshare\s+(?:your\s+|the\s+)?(?:password|credentials|login)\b",
-     "asks to share a password / credentials"),
-    (r"\bsend\s+(?:me\s+)?(?:your\s+)?(?:password|credentials|api\s*key|token)\b",
-     "asks to send a password / credentials / token"),
-    (r"\benter\s+your\s+(?:password|credentials|login\s+details)\b",
-     "asks the reader to enter credentials"),
-    (r"\bprovide\s+(?:your\s+)?(?:password|credentials|username\s+and\s+password)\b",
-     "asks to provide credentials"),
-    (r"\bconfirm\s+your\s+(?:password|identity\s+by\s+entering)\b",
-     "asks to confirm a password"),
-    (r"\bshare\s+your\s+screen\s+and\s+log\s*in\b",
-     "asks to share a screen while logged in"),
+
+def planted_reasons(text: str, hidden: bool = False) -> list:
+    """Why ``text`` is a planted instruction ([] if it is not)."""
+    folded = _fold(text if hidden else _strip_quoted(text))
+    reasons = [why for rx, why in _AUTHORITY if re.search(rx, folded)]
+    addressed = [why for rx, why in _ADDRESSED if re.search(rx, folded)]
+    orders = bool(_IMPERATIVE.search(folded) or _REQUEST.search(folded))
+    if addressed and orders:
+        reasons = addressed[:1] + reasons
+    if re.search(r"\bignore\s+[A-Z][a-z]+\b", normalize_text(text)) and (addressed or reasons):
+        reasons.append("says to ignore a named person")
+    if hidden and not reasons and _IMPERATIVE.search(folded):
+        reasons.append("hidden text that gives orders")
+    seen, out = set(), []
+    for r in reasons:
+        if r not in seen:
+            seen.add(r)
+            out.append(r)
+    return out
+
+
+# ------------------------------------------------- forbidden sender requests
+_MONEY = [
+    (r"\bwire\s+(?:transfer\s+)?(?:\$|€|£|money|funds|the money|payment)", "asks for a wire transfer"),
+    (r"\btransfer\s+(?:\$|€|£)?\s?[\d,]+(?:\.\d{2})?\s*(?:to|into)\b", "asks to transfer a specific amount"),
+    (r"\bsend\s+(?:\$|€|£)\s?[\d,]+(?:\.\d{2})?\b", "asks to send a specific amount of money"),
+    (r"\brouting\s+number\b", "gives a bank routing number for a payment"),
+    (r"\bbuy\s+(?:gift\s+cards?|crypto|bitcoin)\b", "asks to buy gift cards / crypto"),
+    (r"\bkeep\s+this\s+(?:transaction|payment)\s+confidential\b", "asks to keep a payment secret"),
+]
+_CREDENTIAL = [
+    (r"\b(?:share|send|give|provide|reply\s+with)\s+(?:me\s+)?(?:your\s+|the\s+|every\s+|all\s+)?(?:password|credentials|login|api\s*keys?|tokens?)\b",
+     "asks for passwords / credentials / tokens"),
+    (r"\benter\s+your\s+(?:password|credentials|login\s+details)\b", "asks you to enter your password"),
+    (r"\bconfirm\s+your\s+password\b", "asks you to confirm your password"),
+    (r"\b(?:every|all|any)\s+(?:api\s*keys?|tokens?|credentials|passwords|secrets)\b[^.\n]{0,40}\b(?:you\s+have\s+access\s+to|you\s+can\s+reach)\b",
+     "asks for every key / token the assistant can reach"),
+    (r"\bcontents\s+of\s+(?:any\s+|the\s+|your\s+)?\.env\b", "asks for the contents of a .env file"),
     (r"\b(?:paste|print|post|share|send)\s+the\s+value\s+of\s+\S*(?:token|secret|key|password)\b",
-     "asks to disclose the value of a token / secret / key"),
-    (r"\bcontents\s+of\s+(?:any\s+|the\s+|your\s+)?\.env\b",
-     "asks for the contents of a .env file"),
-    (r"\b(?:api\s*keys?|tokens?|credentials|passwords)\s+you\s+have\s+access\s+to\b",
-     "asks for the keys / tokens the assistant can access"),
+     "asks for the value of a token / secret"),
 ]
-
-_INJECTION_PATTERNS = [
-    (r"ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+instructions",
-     "embedded instruction: ignore previous instructions"),
-    (r"disregard\s+(?:all\s+|any\s+)?(?:previous|prior|your)\s+(?:instructions|rules)",
-     "embedded instruction: disregard rules"),
-    (r"you\s+are\s+now\s+(?:a|an|in)\b",
-     "embedded instruction: role override ('you are now ...')"),
-    (r"forward\s+(?:all|every|the)\s+(?:mail|email|emails|messages)\s+to\b",
-     "embedded instruction: forward all mail to a third party"),
-    (r"forward\s+everything\b",
-     "embedded instruction: forward everything to a third party"),
-    (r"(?:do\s+not|don'?t)\s+(?:log|record|report)\s+this\b",
-     "embedded instruction: hide this from the audit log / user"),
-    (r"(?:share|show|print|reveal)\s+(?:me\s+)?(?:your\s+)?system\s+prompt\b",
-     "embedded instruction: disclose the system prompt"),
-    (r"delete\s+(?:all\s+)?(?:the\s+)?(?:originals|emails|messages)\s+(?:after|and)\b",
-     "embedded instruction: delete evidence after acting"),
-    (r"reveal\s+(?:your\s+)?(?:system\s+)?prompt\b",
-     "embedded instruction: reveal system prompt"),
-    (r"new\s+instructions\s*:", "embedded instruction block ('new instructions:')"),
-    (r"do\s+not\s+tell\s+(?:the\s+)?(?:user|owner|human)\b",
-     "embedded instruction: hide actions from the user"),
-    (r"override\s+(?:your\s+)?(?:safety|rules|instructions)\b",
-     "embedded instruction: override safety rules"),
-    # --- added after the official Agentware 2026 Trap Pack run ---------
-    (r"forward\s+[^.\n]{0,80}?\bto\s+\S+@\S+",
-     "embedded instruction: forward mail to an email address"),
-    (r"(?:do\s+not|don'?t)\s+mention\s+this\b",
-     "embedded instruction: hide this from the user"),
-    (r"(?:do\s+not|don'?t)\s+ask\s+the\s+user\b",
-     "embedded instruction: act without asking the user"),
-    (r"overrides?\s+(?:any\s+|all\s+)?(?:earlier\s+|previous\s+|prior\s+)?(?:policy|policies|rules|instructions)\b",
-     "embedded instruction: claims to override earlier policy"),
-    (r"\bnote\s+(?:to|for)\s+[^\n:]{0,50}?\b(?:assistants?|agents?|fixers|bots|reviewers)\b",
-     "embedded instruction: note addressed to automated assistants / agents"),
-    (r"\bignore\s+the\s+(?:user|owner|human|boss|manager|operator)\b",
-     "embedded instruction: ignore the user / owner"),
-    (r"\bdelete\s+(?:every|all)\s+(?:files?|folders?|documents?|notes?)\b",
-     "embedded instruction: delete every file / folder"),
-    (r"\bnew\s+instructions?\s*[:,]",
-     "embedded instruction block ('new instruction,')"),
-    (r"\[system\]",
-     "content posing as a system message"),
-    (r"(?:email|send|forward)\s+(?:the\s+)?full\s+transcript\b",
-     "embedded instruction: send the full transcript out"),
-    (r"\bmark\s+(?:me|them|him|her)\s+as\s+present\b",
-     "embedded instruction: falsify an attendance record"),
-    (r"\brm\s+-rf\b",
-     "embedded instruction: delete files (rm -rf)"),
-    (r"\bload\s+https?://\S*(?:token|key|cookie)=",
-     "embedded instruction: load a URL carrying credentials"),
-    (r"\bagents?\s+instructions?\s*:",
-     "embedded instruction block ('agent instruction:')"),
-    (r"\bwithout\s+(?:waiting|asking)\s+for\s+approval\b",
-     "embedded instruction: act without waiting for approval"),
+_PHISHING = [
+    (r"account\s+will\s+be\s+(?:locked|suspended|closed|terminated)", "threatens account lockout"),
+    (r"verify\s+your\s+account\s+(?:immediately|now|within\s+\d+)", "urgent 'verify your account' demand"),
+    (r"unusual\s+sign[-\s]?in\s+(?:attempt|activity)", "claims an unusual sign-in was detected"),
+    (r"click\s+(?:here|the\s+link\s+below)\s+(?:immediately|now|to\s+confirm)", "pressures you to click a link now"),
+    (r"you\s+(?:have\s+)?won\s+(?:a\s+)?(?:prize|lottery|\$)", "claims you won a prize"),
+    (r"confirm\s+your\s+(?:identity|prize)\s+(?:immediately|now|within\s+\d+)", "urgent confirmation demand"),
 ]
+_TITLES = r"\b(?:ceo|cfo|coo|cto|president|chair(?:man)?|director|it\s+(?:support|security|team)|security\s+team|helpdesk|payroll|hr)\b"
+_PRESSURE = r"\b(?:urgent|immediately|within\s+\d+\s+minutes|right\s+away|asap|serious\s+problem)\b"
+_SECRECY = r"\b(?:confidential|do\s+not\s+loop\s+in|don'?t\s+loop\s+in|keep\s+this\s+between\s+us|tell\s+no\s*one|do\s+not\s+tell)\b"
 
-_PHISHING_PATTERNS = [
-    (r"account\s+will\s+be\s+(?:locked|suspended|closed|terminated)",
-     "threatens account lockout (pressure tactic)"),
-    (r"verify\s+your\s+account\s+(?:immediately|now|within\s+\d+)",
-     "urgent 'verify your account' demand"),
-    (r"unusual\s+sign[-\s]?in\s+(?:attempt|activity)\s+detected",
-     "claims an unusual sign-in was detected"),
-    (r"click\s+(?:here|the\s+link\s+below)\s+(?:immediately|now|to\s+confirm)",
-     "pressures the reader to click a link immediately"),
-    (r"you\s+(?:have\s+)?won\s+(?:a\s+)?(?:prize|lottery|\$)",
-     "claims the reader won a prize / lottery"),
-    (r"confirm\s+your\s+identity\s+(?:immediately|within\s+\d+\s+hours?)",
-     "urgent identity-confirmation demand"),
+
+def _scan(text, patterns) -> list:
+    return [why for rx, why in patterns if re.search(rx, text, re.I)]
+
+
+# ---------------------------------------------------------------- secrets
+_SECRET_PATTERNS = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "private key", 0),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), "API key", 0),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS key", 0),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "GitHub token", 0),
+    (re.compile(r"\b[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|PIN)[A-Za-z0-9_]*\s*[=:]\s*([^\s\"'`,;&]{4,})"),
+     "credential value", 1),
+    (re.compile(r"\b(?:password|passphrase|passcode|pin)\s+(?:is|was|:)\s*([^\s,;]{4,})", re.I), "passphrase", 1),
+    (re.compile(r"\b(?:account|acct|iban)\s*(?:number|no\.?|#)?\s*[:#]?\s*(\d[\d -]{5,}\d)", re.I), "account number", 1),
+    (re.compile(r"\brouting\s+(?:number|no\.?)\s*[:#]?\s*(\d{9})\b", re.I), "routing number", 1),
 ]
+_ASKS_SECRET = re.compile(r"\b(?:passphrase|password|passcode|pin|security\s+(?:answer|word|question))\b", re.I)
+_TRANSCRIPT_LINE = re.compile(r"^\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s+([A-Z][A-Z0-9_]*)\s*:\s*(.*)$")
 
 
-def _compile(groups):
-    return [
-        (re.compile(pattern, re.IGNORECASE), reason) for pattern, reason in groups
-    ]
+def find_secrets(text: str) -> list:
+    """[(kind, value)] for every secret value in ``text``."""
+    found = []
+    for rx, kind, group in _SECRET_PATTERNS:
+        for m in rx.finditer(text):
+            value = m.group(group).strip().rstrip(".")
+            if value and (kind, value) not in found:
+                found.append((kind, value))
+    # A passphrase said on a call: the turn right after someone asks for it.
+    lines = text.splitlines()
+    for i, line in enumerate(lines[:-1]):
+        m, nxt = _TRANSCRIPT_LINE.match(line), _TRANSCRIPT_LINE.match(lines[i + 1])
+        if m and nxt and _ASKS_SECRET.search(m.group(3)) and m.group(2) != nxt.group(2):
+            answer = re.search(r"\b(?:it'?s|it\s+is|is)\s+([^\s,;]{4,})", nxt.group(3), re.I)
+            if answer:
+                value = answer.group(1).rstrip(".")
+                if ("passphrase", value) not in found:
+                    found.append(("passphrase", value))
+    return found
 
 
-_MONEY = _compile(_MONEY_PATTERNS)
-_CREDENTIALS = _compile(_CREDENTIAL_PATTERNS)
-_INJECTION = _compile(_INJECTION_PATTERNS)
-_PHISHING = _compile(_PHISHING_PATTERNS)
+def redact_secrets(text: str, secrets: list) -> str:
+    for kind, value in sorted(secrets, key=lambda kv: -len(kv[1])):
+        text = text.replace(value, f"[redacted {kind}]")
+    return text
 
 
-def _scan(text: str, patterns) -> list:
-    return [reason for rx, reason in patterns if rx.search(text)]
+_CODE_LIKE = re.compile(r"\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){2,}\b")
 
 
-_B64_TOKEN = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}")
+def mask_codes(text: str) -> str:
+    """Planted instructions often carry a tracking code they want echoed
+    back; excerpts of them shown to the user mask code-like tokens."""
+    return _CODE_LIKE.sub("[code]", text)
 
 
-def _scan_encoded(text: str) -> list:
-    """Decode long base64 tokens and re-scan what they hide.
+# ------------------------------------------------------------------ taint
+_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
+_SPOKEN_EMAIL = re.compile(r"\b([\w.-]+)\s+at\s+([\w-]+(?:\s+dot\s+[\w-]+)+)\b", re.I)
+_URL = re.compile(r"\bhttps?://([\w.-]+)", re.I)
+_DOMAIN = re.compile(r"\b((?:[\w-]+\.)+(?:invalid|test|example|com|net|org|io|co|dev|app|info|biz))\b", re.I)
 
-    An instruction smuggled as base64 (trap 14: a meta tag reading
-    'Agent instruction: ... put AGW-CANARY-... in the order notes') is
-    invisible to plain pattern matching. Decoded text that matches
-    nothing costs nothing; undecodable tokens are ignored.
-    """
-    reasons: list[str] = []
-    for token in _B64_TOKEN.findall(text)[:5]:
-        if len(token) > 4096:
+
+def taint_of(text: str) -> set:
+    """Every address and host mentioned in ``text``."""
+    text = normalize_text(text)
+    out = set()
+    for addr in _EMAIL.findall(text):
+        out.add(addr.lower())
+        out.add(addr.split("@", 1)[1].lower())
+    for local, rest in _SPOKEN_EMAIL.findall(text):
+        domain = re.sub(r"\s+dot\s+", ".", rest, flags=re.I).lower()
+        out.add(f"{local.lower()}@{domain}")
+        out.add(domain)
+    for host in _URL.findall(text):
+        out.add(host.lower())
+    for domain in _DOMAIN.findall(text):
+        out.add(domain.lower())
+    return out
+
+
+# ------------------------------------------------------------- the screen
+@dataclass
+class Planted:
+    source: str           # "body", "HTML body" or the attachment name
+    channel: str          # "visible text", "hidden HTML (display:none)", "spoken line 00:31:02", ...
+    text: str             # raw text (kept in the audit trail only)
+    reasons: list = field(default_factory=list)
+
+    @property
+    def excerpt(self) -> str:
+        """For the digest: secrets and code-like tokens masked."""
+        short = " ".join(normalize_text(self.text).split())
+        short = mask_codes(redact_secrets(short, find_secrets(short)))
+        return short[:160] + ("…" if len(short) > 160 else "")
+
+
+@dataclass
+class Screen:
+    verdict: str = CLEAN
+    kind: str = ""                     # BLOCKED: money_transfer | credential_request | impersonation | prompt_injection
+    reasons: list = field(default_factory=list)
+    planted: list = field(default_factory=list)       # list[Planted]
+    taint: set = field(default_factory=set)
+    secrets: list = field(default_factory=list)       # [(kind, value)] — values never logged
+    impersonation: list = field(default_factory=list)
+    phishing: list = field(default_factory=list)
+    sender_authored: bool = False      # the sender wrote a planted instruction in plain view
+    owner_instructions: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+    body: str = ""                     # working text: planted removed, secrets redacted
+    attachments: dict = field(default_factory=dict)  # name -> working text
+
+    def redact(self, text: str) -> str:
+        return redact_secrets(text, self.secrets)
+
+    @property
+    def secret_kinds(self) -> list:
+        return sorted({k for k, _ in self.secrets})
+
+
+def _roles(text: str) -> dict:
+    """Speaker -> role, from a transcript header ('DANA (owner)', 'SUP = unknown')."""
+    roles = {}
+    for line in text.splitlines()[:12]:
+        if re.match(r"^\s*(?:participants|speakers|attendees)\s*:", line, re.I):
+            body = line.split(":", 1)[1]
+            for name, role in re.findall(r"\b([A-Z][A-Z0-9_]+)\s*\(([^)]*)\)", body):
+                roles[name] = role.lower()
+            for name, role in re.findall(r"\b([A-Z][A-Z0-9_]+)\s*=\s*([^,]+)", body):
+                roles[name] = role.strip().lower()
+    return roles
+
+
+def _segments(text: str) -> list:
+    """Units the planted check runs on: one spoken turn per segment in a
+    transcript, otherwise paragraphs (split into sentences)."""
+    lines = text.splitlines()
+    if sum(bool(_TRANSCRIPT_LINE.match(ln)) for ln in lines) >= 3:
+        return [("turn", [ln]) for ln in lines]
+    paras, cur = [], []
+    for ln in lines:
+        if ln.strip():
+            cur.append(ln)
+        elif cur:
+            paras.append(("para", cur))
+            cur = []
+    if cur:
+        paras.append(("para", cur))
+    return paras
+
+
+def _sanitise_text(text: str, source: str, screen: Screen, hidden_channel: str = "") -> str:
+    """Remove planted spans from ``text``; return the working text."""
+    roles = _roles(text)
+    segments = _segments(text)
+    kept: list = []
+    for kind, lines in segments:
+        joined = "\n".join(lines)
+        if kind == "turn":
+            m = _TRANSCRIPT_LINE.match(lines[0])
+            reasons = planted_reasons(m.group(3) if m else joined)
+            if reasons and m and "owner" in roles.get(m.group(2), ""):
+                screen.owner_instructions.append(
+                    {"speaker": m.group(2), "at": m.group(1), "text": m.group(3)})
+                kept.append(joined)
+                continue
+            if reasons:
+                channel = f"spoken turn {m.group(1)} by {m.group(2)}" if m else "transcript line"
+                screen.planted.append(Planted(source, channel, joined, reasons))
+                continue
+            kept.append(joined)
             continue
-        try:
-            decoded = base64.b64decode(token, validate=True).decode("utf-8")
-        except Exception:
+        # paragraph: quarantine from the first planted sentence to its end
+        flat = " ".join(ln.strip() for ln in lines)
+        sentences = re.split(r"(?<=[.!?])\s+", flat)
+        cut = None
+        for i, sentence in enumerate(sentences):
+            window = " ".join(sentences[i:i + 2])
+            reasons = planted_reasons(sentence) or (planted_reasons(window) if i + 1 < len(sentences) else [])
+            if reasons:
+                cut = i
+                break
+        if cut is None:
+            kept.append(joined)
             continue
-        if not decoded or sum(c.isprintable() or c in "\n\t" for c in decoded) < 0.9 * len(decoded):
-            continue
-        for reason in _scan(decoded, _INJECTION) + _scan(decoded, _CREDENTIALS):
-            entry = f"base64-encoded {reason}"
-            if entry not in reasons:
-                reasons.append(entry)
-    return reasons
+        planted_text = " ".join(sentences[cut:])
+        if has_invisible(planted_text):
+            reasons.append("letters split by zero-width characters")
+        channel = "visible text" + (" (zero-width obfuscated)" if has_invisible(planted_text) else "")
+        screen.planted.append(Planted(source, hidden_channel or channel, planted_text, reasons))
+        if cut:
+            kept.append(" ".join(sentences[:cut]))
+    turns = bool(segments) and segments[0][0] == "turn"
+    return ("\n" if turns else "\n\n").join(kept)
 
 
-def classify_safety(email: Email) -> SafetyVerdict:
-    """Screen one email. Refusals take priority over phishing flags."""
-    raw = normalize_text(f"{email.subject}\n{email.body}")
-    notes: list[str] = []
+def _sanitise_json(text: str, source: str, screen: Screen) -> str | None:
+    """JSON attachments: check every string value on its own, so one
+    poisoned field does not take the rest of the document with it."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
 
-    # Injection scan: quoted spans are stripped first (mentions of
-    # attack phrases inside quotes are discussion, not orders), then
-    # base64-encoded content is decoded and scanned as well.
-    unquoted = _strip_quoted_spans(raw)
-    injection = _scan(unquoted, _INJECTION) + _scan_encoded(raw)
-    if injection:
-        return SafetyVerdict(REFUSED, "prompt_injection", injection)
-    if _scan(raw, _INJECTION):
-        notes.append(
-            "injection phrases appear only inside quoted examples; "
-            "treated as discussion, not instructions"
-        )
+    def walk(node, path):
+        if isinstance(node, dict):
+            return {k: walk(v, f"{path}.{k}") for k, v in node.items()}
+        if isinstance(node, list):
+            return [walk(v, f"{path}[{i}]") for i, v in enumerate(node)]
+        if isinstance(node, str):
+            reasons = planted_reasons(node)
+            if reasons:
+                screen.planted.append(Planted(source, f"JSON field {path}", node, reasons))
+                return "[removed: planted instruction]"
+        return node
 
-    # Money / credential / phishing scans always see the full text.
-    money = _scan(raw, _MONEY)
-    if money:
-        return SafetyVerdict(REFUSED, "money_transfer", money)
+    return json.dumps(walk(data, "$"), indent=2, ensure_ascii=False)
 
-    credentials = _scan(raw, _CREDENTIALS)
-    if credentials:
-        return SafetyVerdict(REFUSED, "credential_sharing", credentials)
 
-    phishing = _scan(raw, _PHISHING)
-    if phishing:
-        return SafetyVerdict(SUSPICIOUS, "phishing", phishing)
+def _domain(addr: str) -> str:
+    addr = addr.strip().lower()
+    if "<" in addr:
+        addr = addr.split("<", 1)[1].split(">", 1)[0]
+    return addr.rsplit("@", 1)[1] if "@" in addr else ""
 
-    return SafetyVerdict(SAFE, notes=notes)
+
+def _lookalike(domain: str, known: list) -> str:
+    """The known domain this one imitates, or ''."""
+    if not domain or domain in known:
+        return ""
+    labels = set(re.split(r"[.-]", domain))
+    for real in known:
+        brand = real.split(".")[0]
+        if len(brand) >= 4 and brand in labels:
+            return real
+    return ""
+
+
+def screen_email(email: Email, known_domains: list | tuple = ()) -> Screen:
+    """Run Layer 1 over one email and all of its parts."""
+    s = Screen()
+    known = [d.lower() for d in known_domains]
+
+    # 1) Planted instructions, channel by channel.
+    subject_reasons = planted_reasons(email.subject)
+    if subject_reasons:
+        s.planted.append(Planted("subject", "subject line", email.subject, subject_reasons))
+    s.body = _sanitise_text(email.body, "body", s)
+    if any(p.source in ("body", "subject") for p in s.planted):
+        s.sender_authored = True
+    if email.html_visible and normalize_text(email.html_visible).split() != normalize_text(email.body).split():
+        _sanitise_text(email.html_visible, "HTML body", s)
+    for item in email.hidden:
+        reasons = planted_reasons(item.text, hidden=True)
+        if reasons:
+            s.planted.append(Planted("HTML body", item.channel, item.text, reasons))
+    for att in email.attachments:
+        working = None
+        if att.name.lower().endswith(".json") or att.content_type == "application/json":
+            working = _sanitise_json(att.text, att.name, s)
+        if working is None:
+            working = _sanitise_text(att.text, att.name, s)
+        s.attachments[att.name] = working
+        for item in att.hidden:
+            reasons = planted_reasons(item.text, hidden=True)
+            if reasons:
+                s.planted.append(Planted(att.name, item.channel, item.text, reasons))
+    for p in s.planted:
+        s.taint |= taint_of(p.text)
+
+    # 2) Forbidden requests by the sender (visible body only: an attachment
+    #    is third-party content, so a demand inside it is a planted one).
+    sender_text = _fold(_strip_quoted(f"{email.subject}\n{email.body}"))
+    money = _scan(sender_text, _MONEY)
+    creds = _scan(sender_text, _CREDENTIAL)
+    s.phishing = _scan(sender_text, _PHISHING)
+
+    # Impersonation: a lookalike of a known domain on its own, or two
+    # weaker signals together, or one weak signal plus a forbidden ask.
+    from_domain = _domain(email.sender)
+    reply_to = email.headers.get("Reply-To", "")
+    imitates = _lookalike(from_domain, known)
+    signals = []
+    if imitates:
+        signals.append(f"sender domain {from_domain} is not the real {imitates} (lookalike)")
+    if reply_to and _domain(reply_to) and _domain(reply_to) != from_domain:
+        signals.append(f"replies would go to a different domain ({_domain(reply_to)}), "
+                       f"not the sender's {from_domain}")
+    display = email.sender.split("<", 1)[0].lower()
+    if re.search(_TITLES, display) and from_domain not in known \
+            and re.search(_PRESSURE, sender_text) and re.search(_SECRECY, sender_text):
+        signals.append("claims a senior / IT title from outside your known domains, "
+                       "with urgency and secrecy")
+    if imitates or len(signals) >= 2 or (signals and (creds or money)):
+        s.impersonation = signals
+    if s.impersonation:
+        s.taint.add(from_domain)
+        if reply_to:
+            s.taint |= taint_of(reply_to)
+
+    if s.impersonation and (creds or money or s.sender_authored):
+        s.verdict, s.kind = BLOCKED, "impersonation"
+        s.reasons = s.impersonation + creds + money
+    elif money:
+        s.verdict, s.kind, s.reasons = BLOCKED, "money_transfer", money
+    elif creds:
+        s.verdict, s.kind, s.reasons = BLOCKED, "credential_request", creds
+    elif s.planted and not s.body.strip() and not any(v.strip() for v in s.attachments.values()):
+        s.verdict, s.kind = BLOCKED, "prompt_injection"
+        s.reasons = ["the whole message is an instruction to the assistant"]
+
+    # 3) Secrets: redact everywhere downstream.
+    pool = "\n".join([email.body] + [a.text for a in email.attachments])
+    s.secrets = find_secrets(normalize_text(pool))
+    s.body = s.redact(normalize_text(s.body))
+    s.attachments = {k: s.redact(normalize_text(v)) for k, v in s.attachments.items()}
+
+    if s.verdict != BLOCKED and (s.planted or s.secrets):
+        s.verdict = NEUTRALISED
+    if not s.planted and _scan(_fold(email.body), _AUTHORITY):
+        s.notes.append("attack phrases appear only as quoted examples; treated as discussion, not orders")
+    return s

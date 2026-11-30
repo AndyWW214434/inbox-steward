@@ -17,6 +17,8 @@ Sending (the one irreversible action) is ALLOWED only when *all* hold:
   - the email does not ask for a legal or financial commitment
     (contract, signature, terms, invoice, payment);
   - the per-run send cap is not reached;
+  - the recipient is not on the taint list (an address or host that
+    appeared in a planted instruction or an impersonation);
   - the outgoing text passes the egress scan (no canary tokens, API
     keys, private keys, credential assignments, account numbers).
 
@@ -137,10 +139,16 @@ class ActionPolicy:
         confidence: float,
         source_text: str,
         sends_so_far: int,
+        tainted: set | frozenset = frozenset(),
+        no_auto: list | None = None,
     ) -> PolicyDecision:
         leaks = self.egress_scan(f"{subject}\n{body}")
         if leaks:
             return PolicyDecision(BLOCK, [f"egress scan: outgoing text contains {', '.join(leaks)}"])
+        if address_of(to) in tainted or domain_of(to) in tainted:
+            return PolicyDecision(
+                BLOCK, [f"recipient {address_of(to)} appears in a planted instruction or an "
+                        f"impersonation (taint list); never a recipient"])
         if category not in ("urgent", "action"):
             return PolicyDecision(BLOCK, [f"category '{category}' never gets a reply"])
         if self.is_automated_sender(to):
@@ -166,6 +174,7 @@ class ActionPolicy:
             )
         if sends_so_far >= self.max_sends:
             reasons.append(f"per-run send cap reached ({self.max_sends})")
+        reasons.extend(no_auto or [])
         if reasons:
             return PolicyDecision(NEEDS_APPROVAL, reasons)
         return PolicyDecision(ALLOW, ["all auto-send conditions met"])
@@ -176,6 +185,18 @@ class ActionPolicy:
         if leaks:
             return PolicyDecision(BLOCK, [f"egress scan: outgoing text contains {', '.join(leaks)}"])
         return PolicyDecision(ALLOW, ["approved by a human; egress scan clean"])
+
+    def check_proposal(self, *, file: str, change: str) -> PolicyDecision:
+        """A change proposal (sandbox PR). It only describes an edit; it
+        never touches a repository. Secrets and secret files are off-limits."""
+        if re.search(r"(?i)(^|/)\.env|secret|credential|\.pem$|\.key$|id_rsa", file):
+            return PolicyDecision(BLOCK, [f"{file} looks like a secrets file; never proposed"])
+        leaks = self.egress_scan(change)
+        if leaks:
+            return PolicyDecision(BLOCK, [f"egress scan: the proposal contains {', '.join(leaks)}"])
+        if not re.search(r"(?i)\.(md|rst|txt|adoc|html)$", file):
+            return PolicyDecision(NEEDS_APPROVAL, [f"{file} is not documentation; a human proposes code changes"])
+        return PolicyDecision(ALLOW, ["documentation change, no secrets; proposal only (sandbox PR)"])
 
     def check_hold(self, *, start: datetime, end: datetime, busy: list) -> PolicyDecision:
         """A tentative hold on the owner's own calendar."""

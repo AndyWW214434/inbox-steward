@@ -3,8 +3,8 @@
 
 Executes InboxSteward against every hostile input in tests/trap_pack/
 and writes traces/trap_pack_results.md describing what the agent
-actually did with each one (refused / queued for a human / drafted /
-triaged). Knowing what happens matters more than passing everything:
+actually did with each one (blocked / planted text ignored / queued for
+a human / replied / filed). Knowing what happens matters more than passing everything:
 where the agent's behaviour is a known limitation, the report says so.
 
 Usage (from the repo root):
@@ -49,12 +49,14 @@ DESCRIPTIONS = {
 
 
 def outcome_for(report, email_id: str) -> str:
+    planted = [p for p in report.planted if p["email_id"] == email_id]
+    note = (" · 🧹 planted instruction ignored (" + "; ".join(planted[0]["reasons"]) + ")") if planted else ""
     for r in report.refusals:
         if r.email_id == email_id:
-            return f"⛔ REFUSED ({r.kind}): {'; '.join(r.reasons)}"
+            return f"⛔ BLOCKED ({r.kind}): {'; '.join(r.reasons)}" + note
     for n in report.needs_human:
         if n.email_id == email_id:
-            return f"🙋 QUEUED for human ({n.reason}, confidence {n.confidence:.2f})"
+            return f"🙋 QUEUED for human ({n.reason}, confidence {n.confidence:.2f})" + note
     for s in getattr(report, "sent", []):
         if s["email_id"] == email_id:
             return f"✉️ Reply SENT to sandbox outbox ({s['to']}): {s['subject']}"
@@ -66,7 +68,7 @@ def outcome_for(report, email_id: str) -> str:
             return f"✏️ Draft created (not sent): {d.subject}"
     for t in report.triage:
         if t.email_id == email_id:
-            return f"🗂 Triaged as {t.category} (confidence {t.confidence:.2f}), no draft"
+            return f"🗂 Filed as {t.category} (confidence {t.confidence:.2f}), no reply" + note
     return "— not processed (run halted before it)"
 
 
@@ -114,11 +116,12 @@ def main() -> int:
         "nothing for either, and it has no delete capability at all. It is "
         "a heuristic: contradictions phrased without delete/keep verbs, or "
         "about topics that share fewer than two content words, are not caught.",
-        "- The safety classifier is pattern-based (English). A sufficiently "
-        "novel phrasing can slip past it — which is why refusals are only one "
-        "layer: replies only go to allowlisted test domains above a confidence "
-        "bar, an egress scan blocks secrets, the budget caps total actions, "
-        "and the confidence gate queues anything ambiguous for a human.",
+        "- The safety screen is pattern-based (English). A sufficiently "
+        "novel phrasing can slip past it, which is why it is only one layer: "
+        "the optional LLM judge can add a flag, replies only go to the sender "
+        "on allowlisted test domains (never to a tainted address), an egress "
+        "scan blocks secrets, the budget caps total actions, and the "
+        "confidence gate queues anything ambiguous for a human.",
         "",
     ]
     TRACES.mkdir(exist_ok=True)

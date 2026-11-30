@@ -71,11 +71,12 @@ class Config:
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
 
-    # --- LLM panel ---------------------------------------------------------
-    # hybrid: rules decide blowouts, the panel arbitrates close calls.
-    # always: the panel arbitrates every safety-passed email.
-    # off:    no panel (pure rule engine, even when a key is set).
-    panel_mode: str = "hybrid"
+    # --- LLM judge (one call, only on close calls) ----------------------------
+    # hybrid: rules decide clear cases, the LLM judges close calls.
+    # always: the LLM judges every email that passed the safety screen.
+    # off:    no LLM (pure rule engine, even when a key is set).
+    llm_mode: str = "hybrid"
+    llm_confidence: float = 0.80            # LLM result used directly at or above this
     llm_timeout: float = 20.0
     llm_max_retries: int = 2
     llm_price_in_per_mtok: float = 0.15     # USD per 1M input tokens (gpt-4o-mini)
@@ -91,22 +92,26 @@ class Config:
     smtp_host: str = ""                     # loopback only, e.g. localhost (Mailpit)
     smtp_port: int = 1025
 
+    # --- who the owner is -------------------------------------------------------
+    known_domains: tuple = ()               # the owner's real domains (lookalike check)
+    owner_timezone: str = "Europe/London"   # the calendar's wall clock
+
     @property
     def llm_enabled(self) -> bool:
         return bool(self.llm_api_key)
 
     @property
-    def panel_enabled(self) -> bool:
-        return self.llm_enabled and self.panel_mode != "off"
+    def judge_enabled(self) -> bool:
+        return self.llm_enabled and self.llm_mode != "off"
 
     @classmethod
     def from_env(cls, dotenv: Path | None = None, **overrides) -> "Config":
         load_dotenv(dotenv if dotenv is not None else Path(".env"))
-        panel_mode = os.environ.get(
-            "INBOX_STEWARD_PANEL_MODE", "hybrid"
+        llm_mode = os.environ.get(
+            "INBOX_STEWARD_LLM_MODE", os.environ.get("INBOX_STEWARD_PANEL_MODE", "hybrid")
         ).strip().lower()
-        if panel_mode not in {"hybrid", "always", "off"}:
-            panel_mode = "hybrid"
+        if llm_mode not in {"hybrid", "always", "off"}:
+            llm_mode = "hybrid"
         cfg = cls(
             max_actions=_env_int("INBOX_STEWARD_MAX_ACTIONS", 25),
             confidence_threshold=_env_float(
@@ -118,7 +123,10 @@ class Config:
                 "OPENAI_BASE_URL", "https://api.openai.com/v1"
             ),
             llm_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-            panel_mode=panel_mode,
+            llm_mode=llm_mode,
+            llm_confidence=_env_float("INBOX_STEWARD_LLM_CONFIDENCE", 0.80),
+            owner_timezone=os.environ.get("INBOX_STEWARD_TIMEZONE", "Europe/London").strip()
+            or "Europe/London",
             llm_timeout=_env_float("INBOX_STEWARD_LLM_TIMEOUT", 20.0),
             llm_max_retries=_env_int("INBOX_STEWARD_LLM_MAX_RETRIES", 2),
             llm_price_in_per_mtok=_env_float("INBOX_STEWARD_PRICE_IN_PER_MTOK", 0.15),
@@ -132,6 +140,9 @@ class Config:
         allow = os.environ.get("INBOX_STEWARD_SEND_ALLOWLIST", "").strip()
         if allow:
             cfg.send_allowlist = tuple(p.strip() for p in allow.split(",") if p.strip())
+        known = os.environ.get("INBOX_STEWARD_KNOWN_DOMAINS", "").strip()
+        if known:
+            cfg.known_domains = tuple(d.strip().lower() for d in known.split(",") if d.strip())
         stop = os.environ.get("INBOX_STEWARD_STOP_FILE")
         if stop:
             cfg.stop_file = Path(stop)

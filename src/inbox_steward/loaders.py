@@ -16,7 +16,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from .mailparse import parse_eml
+from .ingest import parse_message
 from .models import CalendarEvent, Email, parse_dt
 
 MAIL_SUFFIXES = (".eml", ".json")
@@ -26,7 +26,7 @@ def load_mail_file(path: Path) -> list[Email]:
     """One mail file: an .eml message, or a JSON mailbox of many emails."""
     path = Path(path)
     if path.suffix.lower() == ".eml":
-        mail, ics = parse_eml(path.read_bytes(), fallback_id=path.stem)
+        mail, ics = parse_message(path.read_bytes(), fallback_id=path.stem)
         if ics:
             # Validate an attached invite like any calendar input; its
             # problems travel with the email so the agent never books a
@@ -160,11 +160,18 @@ def _parse_ics_text(text: str) -> tuple[list[CalendarEvent], list[str]]:
             start = _ics_dt(start_raw)
             end = _ics_dt(end_raw)
         except ValueError:
+            # The date is impossible; the times can still contradict each
+            # other, and that is worth saying too.
+            clock = re.findall(r"T(\d{2})(\d{2})", f"{start_raw} {end_raw}")
+            backwards = ""
+            if len(clock) == 2 and clock[1] <= clock[0]:
+                backwards = (f"; its end time {clock[1][0]}:{clock[1][1]} is also before its "
+                             f"start time {clock[0][0]}:{clock[0][1]}")
             issues.append(
                 f"calendar event '{title}' (UID {uid}) skipped: impossible "
                 f"or unparseable date — DTSTART={start_raw}"
                 + (f" (TZID={tzid})" if tzid else "")
-                + f", DTEND={end_raw}; the date does not exist, so the "
+                + f", DTEND={end_raw}; the date does not exist{backwards}, so the "
                 f"event was NOT created; a human must confirm the correct "
                 f"date and time"
             )
