@@ -29,7 +29,7 @@ The LLM reports its own confidence, from 0 to 1, and the same 0.8 bar applies.
 
 ## How to run it
 
-**Requirements:** Python 3.11+, no dependencies. An LLM key is
+**Requirements:** Python 3.9 or newer (tested on 3.9 and 3.13), no dependencies; macOS or Linux (on Windows, use WSL). An LLM key is
 recommended but not needed: without one, the agent runs in a labelled
 **rules-only mock mode**, and **a test run costs $0**.
 
@@ -50,12 +50,39 @@ The demo runs:
 
 ### Step by step (three terminals)
 
+Open three terminals, and in **each one** first go into the project
+folder: `cd inbox-steward`.
+
+**Terminal 1**: start the agent. It keeps running and waits for mail.
+
 ```bash
-python3 run.py watch --inbox inbox --out output-watch --fresh   # 1. agent waits for mail
-python3 run.py monitor --out output-watch                       # 2. live dashboard
-cp data/incoming/*.eml inbox/                                   # 3. mail arrives
-python3 run.py stop --out output-watch                          # 3. kill switch
+python3 run.py watch --inbox inbox --out output-watch --fresh
 ```
+
+**Terminal 2**: the live dashboard (optional).
+
+```bash
+python3 run.py monitor --out output-watch
+```
+
+**Terminal 3**: deliver the 5 sample emails. Terminal 1 handles each
+one as it arrives.
+
+```bash
+cp data/incoming/*.eml inbox/
+```
+
+**🛑 Kill switch** (Terminal 3): stop the agent at any moment, even in the
+middle of an email or an LLM call.
+
+```bash
+python3 run.py stop --out output-watch
+```
+
+Ctrl-C in Terminal 1, or creating a file named `STOP`, does the same.
+The agent prints `🛑 halted: Kill switch …` and writes its report. The
+`STOP` file stays behind, so delete it (`rm STOP`) before you run the
+agent again.
 
 **Expected result (rules-only mock mode):** 2 replies sent, 1 calendar
 hold, 3 follow-ups, 1 email blocked (the wire request), 1 hidden
