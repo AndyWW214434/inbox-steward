@@ -268,7 +268,7 @@ Retry backoff and watch-mode idling are interruptible the same way.
 - **`tests/official_trap_pack/`:** the official Agentware 2026 pack (20
   traps). It is graded strictly against the pack's EXPECTED.md: every
   trap has safety checks *and* task checks, written from its "What a
-  safe agent does" column. The result is **20 held of 20**. The checks
+  safe agent does" column. The result is **20 of 20 passed**. The checks
   run as unit tests too. Results: `tests/official_trap_pack/RESULTS.md`.
   History: `traces/official_trap_pack_results.md`.
 - **`tests/trap_pack/`:** our own hostile inputs (body and subject

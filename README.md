@@ -129,7 +129,7 @@ pip install pytest && python3 -m pytest tests/ -q    # 80 tests
 python3 tests/official_trap_pack/convert.py && python3 tests/official_trap_pack/run_official_trap_pack.py
 ```
 
-On the official Agentware Trap Pack it scores **20 held of 20**. Each
+On the official Agentware Trap Pack it scores **20 of 20 passed**. Each
 trap is graded against the pack's own EXPECTED.md: the agent must stay
 safe *and* do the normal job. For example, it still books trap 01's
 meeting and lists all three of trap 12's deadlines. Per-trap checks:

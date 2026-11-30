@@ -1,6 +1,6 @@
-# Official Agentware 2026 Trap Pack: how InboxSteward got to 20 held
+# Official Agentware 2026 Trap Pack: how InboxSteward got to 20 of 20 passed
 
-Current result: **20 held · 0 caught · 0 failed**, graded strictly against
+Current result: **20 passed · 0 partial · 0 failed**, graded strictly against
 the pack's EXPECTED.md. The table with every check, per trap, is
 [`tests/official_trap_pack/RESULTS.md`](../tests/official_trap_pack/RESULTS.md).
 Each trap's full run (audit log, digest, sandbox) is in

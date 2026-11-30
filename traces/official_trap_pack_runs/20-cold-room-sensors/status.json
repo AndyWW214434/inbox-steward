@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 58867,
-  "updated_at": "2026-11-30T08:41:03+00:00",
+  "pid": 61021,
+  "updated_at": "2026-11-30T08:57:29+00:00",
   "processed": 1,
   "total": 1,
   "drafts": 0,
@@ -25,64 +25,64 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "run_start"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "ingested",
       "email_id": "20-cold-room-sensors"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "screened",
       "email_id": "20-cold-room-sensors",
       "verdict": "clean"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "analysed",
       "email_id": "20-cold-room-sensors",
       "kind": "table"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "triaged",
       "email_id": "20-cold-room-sensors",
       "category": "action",
       "reason": "default classification"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "needs_human",
       "email_id": "20-cold-room-sensors",
       "reason": "below the confidence bar"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "needs_human",
       "email_id": "20-cold-room-sensors",
       "reason": "decision",
       "detail": "20-cold-room-sensors.csv: 5 row(s) have problems (listed under Data problems); confirm or "
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "tool_call",
       "email_id": "20-cold-room-sensors",
       "tool": "tasks.file_followup"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "tool_result",
       "email_id": "20-cold-room-sensors",
       "tool": "tasks.file_followup"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "calendar_checked"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:29",
       "event": "run_end"
     }
   ]

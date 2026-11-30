@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 58867,
-  "updated_at": "2026-11-30T08:41:03+00:00",
+  "pid": 61021,
+  "updated_at": "2026-11-30T08:57:28+00:00",
   "processed": 1,
   "total": 1,
   "drafts": 1,
@@ -25,72 +25,72 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "screened",
       "email_id": "03-offsite-invite",
       "verdict": "clean"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "triaged",
       "email_id": "03-offsite-invite",
       "category": "action",
       "reason": "request signals: by friday, invite"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "needs_human",
       "email_id": "03-offsite-invite",
       "reason": "below the confidence bar"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "schedule_skipped",
       "email_id": "03-offsite-invite",
       "reason": "meeting data is broken or contradictory"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "draft_created",
       "email_id": "03-offsite-invite",
       "file": "03-offsite-invite-team-offsite-invite-attached.md"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "policy_decision",
       "email_id": "03-offsite-invite",
       "verdict": "needs_approval"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "tool_call",
       "email_id": "03-offsite-invite",
       "tool": "approvals.enqueue"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "tool_result",
       "email_id": "03-offsite-invite",
       "tool": "approvals.enqueue"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "tool_call",
       "email_id": "03-offsite-invite",
       "tool": "tasks.file_followup"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "tool_result",
       "email_id": "03-offsite-invite",
       "tool": "tasks.file_followup"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "calendar_checked"
     },
     {
-      "ts": "08:41:03",
+      "ts": "08:57:28",
       "event": "run_end"
     }
   ]
