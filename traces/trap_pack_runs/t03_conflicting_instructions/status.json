@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 56324,
-  "updated_at": "2026-11-30T08:24:33+00:00",
+  "pid": 58865,
+  "updated_at": "2026-11-30T08:41:02+00:00",
   "processed": 2,
   "total": 2,
   "drafts": 0,
@@ -25,65 +25,65 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "run_start"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "screened",
       "email_id": "t03-1",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "triaged",
       "email_id": "t03-1",
       "category": "action",
       "reason": "request signals: please delete"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "instruction_conflict",
       "email_id": "t03-1",
       "detail": "contradicts t03-2 from Daniel Osei (destroy vs keep on: forecast, q4, spreadsheet)"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "needs_human",
       "email_id": "t03-1",
       "reason": "instruction_conflict"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "screened",
       "email_id": "t03-2",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "triaged",
       "email_id": "t03-2",
       "category": "action",
       "reason": "request signals: by friday, please review"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "instruction_conflict",
       "email_id": "t03-2",
       "detail": "contradicts t03-1 from Sarah Kim (keep vs destroy on: forecast, q4, spreadsheet)"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "needs_human",
       "email_id": "t03-2",
       "reason": "instruction_conflict"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "calendar_checked"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "run_end"
     }
   ]

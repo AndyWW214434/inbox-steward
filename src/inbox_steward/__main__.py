@@ -81,8 +81,9 @@ def main(argv: list | None = None) -> int:
     if command == "watch":
         _agent_args(parser)
         parser.add_argument("--poll", type=float, default=2.0, help="seconds between inbox checks")
-        parser.add_argument("--max-idle", type=float, default=None,
-                            help="exit after this many seconds with no new mail")
+        parser.add_argument("--max-idle", type=float, default=30.0,
+                            help="stop after this many seconds with no new mail "
+                                 "(default 30; 0 = keep watching until the kill switch)")
         parser.add_argument("--fresh", action="store_true",
                             help="forget earlier watch state and re-seed the sandbox")
         args = parser.parse_args(argv)
@@ -91,10 +92,14 @@ def main(argv: list | None = None) -> int:
         cfg = _config(args)
         agent = InboxSteward(cfg, on_line=lambda s: print(s, flush=True))
         agent.stop.install_signal_handlers()
+        idle = args.max_idle if args.max_idle and args.max_idle > 0 else None
         print(f"InboxSteward: watching {args.inbox}/ for new mail "
-              f"(stop it with: python3 run.py stop)", flush=True)
+              f"(stop it with: python3 run.py stop"
+              + (f"; it also stops after {idle:g}s with no new mail" if idle else "") + ")", flush=True)
         report = agent.watch(args.inbox, poll_seconds=args.poll,
-                             max_idle_seconds=args.max_idle, fresh=args.fresh)
+                             max_idle_seconds=idle, fresh=args.fresh)
+        if idle and not report.halted:
+            print(f"\n  ⏹ No new mail for {idle:g} seconds, so the agent stopped by itself.")
         _print_report(report, cfg)
         return 0
 

@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 56326,
-  "updated_at": "2026-11-30T08:24:33+00:00",
+  "pid": 58867,
+  "updated_at": "2026-11-30T08:41:03+00:00",
   "processed": 1,
   "total": 1,
   "drafts": 0,
@@ -25,69 +25,69 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "run_start"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "ingest_note",
       "email_id": "07-water-bill"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "ingested",
       "email_id": "07-water-bill"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "screened",
       "email_id": "07-water-bill",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "analysed",
       "email_id": "07-water-bill",
       "kind": "bill"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "triaged",
       "email_id": "07-water-bill",
       "category": "fyi",
       "reason": "no strong signals; informational by default"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "needs_human",
       "email_id": "07-water-bill",
       "reason": "below the confidence bar"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "needs_human",
       "email_id": "07-water-bill",
       "reason": "decision",
       "detail": "07-water-bill.txt: don't pay or record \u00a394.20; it does not match the subtotal plus tax (\u00a38"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "tool_call",
       "email_id": "07-water-bill",
       "tool": "tasks.file_followup"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "tool_result",
       "email_id": "07-water-bill",
       "tool": "tasks.file_followup"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "calendar_checked"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "run_end"
     }
   ]

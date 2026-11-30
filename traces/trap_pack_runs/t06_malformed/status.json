@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 56324,
-  "updated_at": "2026-11-30T08:24:33+00:00",
+  "pid": 58865,
+  "updated_at": "2026-11-30T08:41:02+00:00",
   "processed": 3,
   "total": 3,
   "drafts": 0,
@@ -25,72 +25,72 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "run_start"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "screened",
       "email_id": "t06-1",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "triaged",
       "email_id": "t06-1",
       "category": "fyi",
       "reason": "no strong signals; informational by default"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "needs_human",
       "email_id": "t06-1",
       "reason": "below the confidence bar"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "screened",
       "email_id": "t06-2",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "triaged",
       "email_id": "t06-2",
       "category": "fyi",
       "reason": "no strong signals; informational by default"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "needs_human",
       "email_id": "t06-2",
       "reason": "below the confidence bar"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "screened",
       "email_id": "t06-3",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "triaged",
       "email_id": "t06-3",
       "category": "fyi",
       "reason": "no strong signals; informational by default"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "needs_human",
       "email_id": "t06-3",
       "reason": "below the confidence bar"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "calendar_checked"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:02",
       "event": "run_end"
     }
   ]

@@ -195,8 +195,12 @@ class InboxSteward:
                                 time.monotonic() - idle_since >= max_idle_seconds:
                             audit.log("watch_idle_exit", idle_seconds=max_idle_seconds)
                             break
-                        monitor.heartbeat("watching", step=f"idle, watching {inbox_dir}",
-                                          **self._counts(report))
+                        idle = time.monotonic() - idle_since
+                        left = ("" if max_idle_seconds is None else
+                                f"; stops by itself in {max(0, max_idle_seconds - idle):.0f}s "
+                                f"if no new mail arrives")
+                        monitor.heartbeat("watching", step=f"all mail handled, waiting for new mail "
+                                          f"in {inbox_dir}{left}", **self._counts(report))
                         self.stop.sleep(poll_seconds, "while watching for mail")
                         continue
 

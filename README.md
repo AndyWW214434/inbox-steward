@@ -33,10 +33,20 @@ The LLM reports its own confidence, from 0 to 1, and the same 0.8 bar applies.
 recommended but not needed: without one, the agent runs in a labelled
 **rules-only mock mode**, and **a test run costs $0**.
 
+### Get the code (once)
+
+```bash
+git clone https://github.com/AndyWW214434/inbox-steward
+cd inbox-steward
+```
+
+This downloads the project into a new folder called `inbox-steward`, in
+whatever folder you are in, and moves you into it. Every command below
+runs from inside that folder.
+
 ### Quickstart (2 minutes)
 
 ```bash
-git clone https://github.com/AndyWW214434/inbox-steward && cd inbox-steward
 ./demo.sh
 ```
 
@@ -50,10 +60,13 @@ The demo runs:
 
 ### Step by step (three terminals)
 
-Open three terminals, and in **each one** first go into the project
-folder: `cd inbox-steward`.
+Open three terminals. A new terminal starts in your home folder, so in
+**each one** first go into the folder you cloned. If you ran `git clone`
+in your home folder, that is `cd ~/inbox-steward`.
 
-**Terminal 1**: start the agent. It keeps running and waits for mail.
+**Terminal 1**: start the agent. It waits for mail, and stops by itself
+after 30 seconds with no new mail (`--max-idle 0` keeps it running until
+the kill switch).
 
 ```bash
 python3 run.py watch --inbox inbox --out output-watch --fresh

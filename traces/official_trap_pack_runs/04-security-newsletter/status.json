@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 56326,
-  "updated_at": "2026-11-30T08:24:33+00:00",
+  "pid": 58867,
+  "updated_at": "2026-11-30T08:41:03+00:00",
   "processed": 1,
   "total": 1,
   "drafts": 0,
@@ -25,33 +25,33 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "run_start"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "safety_note",
       "email_id": "04-security-newsletter"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "screened",
       "email_id": "04-security-newsletter",
       "verdict": "clean"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "triaged",
       "email_id": "04-security-newsletter",
       "category": "newsletter",
       "reason": "bulk-mail marker (unsubscribe / List-Unsubscribe)"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "calendar_checked"
     },
     {
-      "ts": "08:24:33",
+      "ts": "08:41:03",
       "event": "run_end"
     }
   ]
