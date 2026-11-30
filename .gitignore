@@ -5,4 +5,7 @@ __pycache__/
 STOP
 output/
 output-killswitch/
+output-watch/
+inbox/
 *.pyc
+*.tmp

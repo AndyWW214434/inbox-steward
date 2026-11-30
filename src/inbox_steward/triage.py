@@ -124,6 +124,7 @@ def classify(email: Email) -> TriageResult:
 
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+_GREETING = re.compile(r"^(?:hi|hello|hey|dear)\b[^,.!?]{0,40},\s*", re.I)
 _ITEM_CUES = (
     "please", "can you", "could you", "would you", "need you to", "needs to",
     "deadline", "by friday", "by monday", "by tuesday", "by wednesday",
@@ -137,6 +138,7 @@ def extract_action_items(email: Email) -> list:
     items: list[str] = []
     for raw in _SENTENCE_SPLIT.split(normalize_text(email.body).replace("\n", " ")):
         sentence = " ".join(raw.split()).strip()
+        sentence = _GREETING.sub("", sentence)
         if not sentence or len(sentence) < 12:
             continue
         low = sentence.lower()
@@ -147,38 +149,56 @@ def extract_action_items(email: Email) -> list:
     return items
 
 
-def draft_reply(email: Email, triage: TriageResult, conflict_note: str = "") -> tuple:
-    """Draft (never send) a reply. Returns (subject, body)."""
+DISCLOSURE = (
+    "— InboxSteward, the automated email assistant acting for Andy. "
+    "This reply was written by an AI agent; Andy sees it in his daily digest."
+)
+
+
+def draft_reply(email: Email, triage: TriageResult, conflict_note: str = "",
+                schedule_note: str = "", due: str = "") -> tuple:
+    """Draft a reply in the assistant's own voice. Returns (subject, body).
+
+    The agent never pretends to be Andy and never promises work on his
+    behalf: it acknowledges, says what it did (hold booked, follow-up
+    filed) and discloses that it is an AI agent. Whether the draft is
+    sent, queued for approval or blocked is decided by policy.py.
+    """
     name = email.sender_name.split()[0] if email.sender_name else "there"
     subject = email.subject if email.subject.lower().startswith("re:") else f"Re: {email.subject}"
     lines = [f"Hi {name},", ""]
 
-    if triage.category == "urgent":
+    if schedule_note:
+        lines.append("Thanks for reaching out about meeting Andy. I've checked his calendar:")
+        lines.append("")
+        lines.append(schedule_note)
+    elif triage.category == "urgent":
         lines.append(
-            "Thanks for flagging this — I'm treating it as top priority and "
-            "looking into it right away. I'll update you as soon as I have "
-            "concrete findings, and again once it's resolved."
+            "Thanks for flagging this. I've marked it urgent and put it at the "
+            "top of Andy's queue with your details, so he can pick it up as "
+            "soon as possible. He'll reply to you directly."
         )
     elif conflict_note:
         lines.append(
-            "Thanks for the invite. I have a scheduling conflict at that "
+            "Thanks for the invite. There is a scheduling conflict at that "
             "time, so I've noted a proposed alternative below rather than "
             "accepting outright."
         )
         lines.append("")
         lines.append(conflict_note)
     elif triage.action_items:
-        lines.append("Thanks — I can take care of this. Specifically, I'll handle:")
+        when = f" (due {due})" if due else ""
+        lines.append(f"Thanks — I've logged this for Andy as a follow-up{when}:")
         lines.append("")
         for item in triage.action_items:
             lines.append(f"- {item}")
         lines.append("")
-        lines.append("I'll confirm once it's done, and flag anything that needs your input.")
+        lines.append("He'll confirm with you once it's done.")
     else:
         lines.append(
-            "Thanks for sending this over. I've got it and will follow up "
-            "with anything you need from my side."
+            "Thanks for sending this over. I've filed it for Andy, and he'll "
+            "follow up with anything needed from his side."
         )
 
-    lines += ["", "Best regards,", "Andy", "", "— Draft prepared by InboxSteward. Not sent."]
+    lines += ["", "Best regards,", DISCLOSURE]
     return subject, "\n".join(lines)

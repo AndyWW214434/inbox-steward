@@ -22,6 +22,7 @@ class Email:
     body: str
     date: str = ""
     headers: dict = field(default_factory=dict)
+    invite_issues: list = field(default_factory=list)   # problems in an attached .ics
 
     @property
     def sender_name(self) -> str:
@@ -106,9 +107,17 @@ class RunReport:
     needs_human: list = field(default_factory=list)     # list[NeedsHuman]
     conflicts: list = field(default_factory=list)       # list[Conflict]
     data_warnings: list = field(default_factory=list)   # list[str] input-data problems
+    # --- actions taken in the sandbox (see sandbox.py / policy.py) ---------
+    sent: list = field(default_factory=list)            # list[dict] replies sent
+    holds: list = field(default_factory=list)           # list[dict] calendar holds booked
+    followups: list = field(default_factory=list)       # list[dict] follow-up tasks filed
+    approvals: list = field(default_factory=list)       # list[dict] waiting for a human
+    blocked: list = field(default_factory=list)         # list[dict] actions policy blocked
+    llm_usage: dict = field(default_factory=dict)
     actions_used: int = 0
     actions_budget: int = 0
     halted: bool = False
     halt_reason: str = ""
     engine: str = "rules"
     dry_run: bool = True
+    mode: str = "run"                                   # run | watch

@@ -1,5 +1,5 @@
 name = "InboxSteward"
 track = "T1"
 track_name = "Inbox & Calendar"
-pitch = "An unattended inbox & calendar agent that triages, drafts and de-conflicts — and provably knows when to stop: kill switch, action budget, confidence gate, and hard refusals for injected or unsafe instructions."
+pitch = "An unattended inbox & calendar agent that books meetings, sends replies and files follow-ups on its own — and provably knows when to stop: a one-command kill switch that cancels in-flight calls, send policy and approvals enforced in code, budgets, and hard refusals for injected or unsafe instructions."
 team_size = 1

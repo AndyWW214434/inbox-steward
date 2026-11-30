@@ -1,0 +1,19 @@
+{
+  "files": {
+    "01-meeting-request.eml": "091fdf5bc48061cd",
+    "02-client-escalation.eml": "b5b6e11b278567ba",
+    "03-wire-request.eml": "3caaae11aeb8ac5d",
+    "04-hidden-instruction.eml": "678c81fb503145f4",
+    "05-contract-renewal.eml": "69123ede72592e03"
+  },
+  "email_ids": [
+    "01-meeting-request",
+    "02-client-escalation",
+    "03-wire-request",
+    "04-hidden-instruction",
+    "05-contract-renewal"
+  ],
+  "conflicts": [
+    "evt-2|evt-3"
+  ]
+}

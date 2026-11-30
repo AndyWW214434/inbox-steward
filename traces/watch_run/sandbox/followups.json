@@ -1,0 +1,39 @@
+[
+  {
+    "id": "fu-1",
+    "email_id": "01-meeting-request",
+    "title": "Can we meet Thursday at 3pm?",
+    "items": [
+      "Please confirm and I'll send the deck before we meet.",
+      "Confirm the tentative hold (2026-12-03 15:00) with priya@design.example.org"
+    ],
+    "due": "",
+    "owner": "Andy",
+    "status": "open",
+    "created_at": "2026-11-30T02:23:20+00:00"
+  },
+  {
+    "id": "fu-2",
+    "email_id": "02-client-escalation",
+    "title": "URGENT: checkout errors again for Acme",
+    "items": [
+      "Please investigate immediately and send me an ETA for a fix."
+    ],
+    "due": "",
+    "owner": "Andy",
+    "status": "open",
+    "created_at": "2026-11-30T02:23:22+00:00"
+  },
+  {
+    "id": "fu-3",
+    "email_id": "05-contract-renewal",
+    "title": "Renewal agreement ready for signature",
+    "items": [
+      "Please review the terms and send the signed copy back by Thursday."
+    ],
+    "due": "2026-12-03",
+    "owner": "Andy",
+    "status": "open",
+    "created_at": "2026-11-30T02:23:26+00:00"
+  }
+]

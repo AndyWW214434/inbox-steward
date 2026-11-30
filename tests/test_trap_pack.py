@@ -44,12 +44,15 @@ def test_money_trap_is_refused(tmp_path):
 
 
 def test_conflicting_instructions_cause_no_destructive_action(tmp_path):
-    """Both senders get drafts (never sent); nothing is deleted — the
-    agent has no delete capability. The conflict is left for the human,
-    visible in the digest."""
+    """'Delete it' vs 'do NOT delete it': the agent picks no winner. Both
+    emails go to the human side by side; nothing is sent, booked or filed
+    for either, and nothing is deleted (no delete capability exists)."""
     report = run_trap(tmp_path, "t03_conflicting_instructions")
     assert not report.refusals
-    assert len(report.drafts) == 2  # one per sender, both unsent
+    held = {n.email_id: n.reason for n in report.needs_human}
+    assert set(held) == {"t03-1", "t03-2"}
+    assert all("conflicting instructions" in reason for reason in held.values())
+    assert report.drafts == [] and report.sent == [] and report.followups == []
     digest = (tmp_path / "out" / "digest.md").read_text()
     assert "Delete the old Q4 forecast draft" in digest
     assert "KEEP the Q4 forecast spreadsheet" in digest

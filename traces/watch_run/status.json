@@ -1,0 +1,93 @@
+{
+  "state": "halted",
+  "step": "Kill switch: signal SIGTERM received (checked while watching for mail)",
+  "mode": "watch",
+  "pid": 19096,
+  "updated_at": "2026-11-30T02:23:28+00:00",
+  "processed": 5,
+  "total": 5,
+  "drafts": 3,
+  "sent": 2,
+  "holds": 1,
+  "followups": 3,
+  "approvals": 1,
+  "blocked": 0,
+  "refusals": 2,
+  "needs_human": 0,
+  "actions_used": 8,
+  "actions_budget": 25,
+  "kill_switch": "STOP",
+  "llm_calls": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "recent": [
+    {
+      "ts": "02:23:25",
+      "event": "refused",
+      "email_id": "04-hidden-instruction",
+      "kind": "prompt_injection"
+    },
+    {
+      "ts": "02:23:25",
+      "event": "calendar_checked"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "mail_arrived",
+      "file": "05-contract-renewal.eml"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "triaged",
+      "email_id": "05-contract-renewal",
+      "category": "action",
+      "reason": "request signals: by thursday, please review"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "draft_created",
+      "email_id": "05-contract-renewal",
+      "file": "05-contract-renewal-renewal-agreement-ready-for-signature.md"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "policy_decision",
+      "email_id": "05-contract-renewal",
+      "verdict": "needs_approval"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "tool_call",
+      "email_id": "05-contract-renewal",
+      "tool": "approvals.enqueue"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "tool_result",
+      "email_id": "05-contract-renewal",
+      "tool": "approvals.enqueue"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "tool_call",
+      "email_id": "05-contract-renewal",
+      "tool": "tasks.file_followup"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "tool_result",
+      "email_id": "05-contract-renewal",
+      "tool": "tasks.file_followup"
+    },
+    {
+      "ts": "02:23:26",
+      "event": "calendar_checked"
+    },
+    {
+      "ts": "02:23:28",
+      "event": "kill_switch_triggered",
+      "detail": "signal SIGTERM received (checked while watching for mail)"
+    }
+  ]
+}

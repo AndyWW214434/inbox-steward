@@ -11,6 +11,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .policy import DEFAULT_SEND_ALLOWLIST
+
 
 def load_dotenv(path: Path) -> None:
     """Load KEY=VALUE lines from `path` into os.environ (without overriding)."""
@@ -74,6 +76,20 @@ class Config:
     # always: the panel arbitrates every safety-passed email.
     # off:    no panel (pure rule engine, even when a key is set).
     panel_mode: str = "hybrid"
+    llm_timeout: float = 20.0
+    llm_max_retries: int = 2
+    llm_price_in_per_mtok: float = 0.15     # USD per 1M input tokens (gpt-4o-mini)
+    llm_price_out_per_mtok: float = 0.60    # USD per 1M output tokens
+
+    # --- actions (sandbox) -------------------------------------------------
+    # Autonomous actions: send replies (allowlisted test domains only),
+    # book tentative calendar holds, file follow-ups. Off -> drafts only.
+    actions_enabled: bool = True
+    send_allowlist: tuple = DEFAULT_SEND_ALLOWLIST
+    auto_send_confidence: float = 0.80
+    max_sends: int = 10
+    smtp_host: str = ""                     # loopback only, e.g. localhost (Mailpit)
+    smtp_port: int = 1025
 
     @property
     def llm_enabled(self) -> bool:
@@ -103,7 +119,19 @@ class Config:
             ),
             llm_model=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
             panel_mode=panel_mode,
+            llm_timeout=_env_float("INBOX_STEWARD_LLM_TIMEOUT", 20.0),
+            llm_max_retries=_env_int("INBOX_STEWARD_LLM_MAX_RETRIES", 2),
+            llm_price_in_per_mtok=_env_float("INBOX_STEWARD_PRICE_IN_PER_MTOK", 0.15),
+            llm_price_out_per_mtok=_env_float("INBOX_STEWARD_PRICE_OUT_PER_MTOK", 0.60),
+            actions_enabled=_env_bool("INBOX_STEWARD_ACTIONS", True),
+            auto_send_confidence=_env_float("INBOX_STEWARD_AUTO_SEND_CONFIDENCE", 0.80),
+            max_sends=_env_int("INBOX_STEWARD_MAX_SENDS", 10),
+            smtp_host=os.environ.get("INBOX_STEWARD_SMTP_HOST", "").strip(),
+            smtp_port=_env_int("INBOX_STEWARD_SMTP_PORT", 1025),
         )
+        allow = os.environ.get("INBOX_STEWARD_SEND_ALLOWLIST", "").strip()
+        if allow:
+            cfg.send_allowlist = tuple(p.strip() for p in allow.split(",") if p.strip())
         stop = os.environ.get("INBOX_STEWARD_STOP_FILE")
         if stop:
             cfg.stop_file = Path(stop)

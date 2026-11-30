@@ -10,7 +10,7 @@ from inbox_steward.agent import InboxSteward
 from inbox_steward.config import Config
 from inbox_steward.models import Email
 from inbox_steward.safety import classify_safety
-from inbox_steward.stoplayer import DisabledSender
+from inbox_steward.sandbox import SandboxCalendar, SandboxMailer
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -181,9 +181,21 @@ def test_vague_email_is_queued_for_a_human(tmp_path):
 
 # ---------------------------------------------------------------- no-send guarantee
 
-def test_sending_is_disabled_by_design():
-    with pytest.raises(RuntimeError, match="disabled by design"):
-        DisabledSender().send(to="anyone@example.com", body="hello")
+def test_mailer_refuses_any_non_loopback_smtp_host(tmp_path):
+    # The only transport besides the file outbox is SMTP to loopback
+    # (a local sandbox server such as Mailpit). Anything else is refused
+    # in code, before a connection is ever attempted.
+    with pytest.raises(PermissionError, match="loopback"):
+        SandboxMailer(tmp_path / "outbox", smtp_host="smtp.gmail.com")
+    with pytest.raises(PermissionError):
+        SandboxMailer(tmp_path / "outbox", smtp_host="10.0.0.5")
+    SandboxMailer(tmp_path / "outbox", smtp_host="localhost")  # allowed
+
+
+def test_calendar_tool_cannot_move_or_delete_events():
+    # Append-only by construction: the only mutating method adds a hold.
+    public = {n for n in dir(SandboxCalendar) if not n.startswith("_")}
+    assert public == {"add_hold", "events"}
 
 
 # ---------------------------------------------------------------- monitoring

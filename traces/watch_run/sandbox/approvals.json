@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ap-1",
+    "kind": "send_reply",
+    "status": "pending",
+    "reasons": [
+      "confidence 0.79 is below the auto-send bar 0.80",
+      "asks for a legal/financial commitment (agreement, legal, signature, terms)"
+    ],
+    "payload": {
+      "email_id": "05-contract-renewal",
+      "to": "Legal Ops <legal@clientco.example>",
+      "subject": "Re: Renewal agreement ready for signature",
+      "body": "Hi Legal,\n\nThanks — I've logged this for Andy as a follow-up (due 2026-12-03):\n\n- Please review the terms and send the signed copy back by Thursday.\n\nHe'll confirm with you once it's done.\n\nBest regards,\n— InboxSteward, the automated email assistant acting for Andy. This reply was written by an AI agent; Andy sees it in his daily digest.",
+      "draft": "05-contract-renewal-renewal-agreement-ready-for-signature.md",
+      "in_reply_to": "<renewal-5@clientco.example>"
+    },
+    "created_at": "2026-11-30T02:23:26+00:00"
+  }
+]

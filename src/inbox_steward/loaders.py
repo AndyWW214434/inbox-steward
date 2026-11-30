@@ -16,10 +16,40 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from .mailparse import parse_eml
 from .models import CalendarEvent, Email, parse_dt
+
+MAIL_SUFFIXES = (".eml", ".json")
+
+
+def load_mail_file(path: Path) -> list[Email]:
+    """One mail file: an .eml message, or a JSON mailbox of many emails."""
+    path = Path(path)
+    if path.suffix.lower() == ".eml":
+        mail, ics = parse_eml(path.read_bytes(), fallback_id=path.stem)
+        if ics:
+            # Validate an attached invite like any calendar input; its
+            # problems travel with the email so the agent never books a
+            # meeting whose invite is broken.
+            _events, issues = _parse_ics_text(ics.decode("utf-8", errors="replace"))
+            mail.invite_issues = issues
+        return [mail]
+    return load_inbox_json(path)
 
 
 def load_inbox(path: Path) -> list[Email]:
+    """A JSON mailbox file, a single .eml, or a directory of them."""
+    path = Path(path)
+    if path.is_dir():
+        emails: list[Email] = []
+        for item in sorted(path.iterdir()):
+            if item.is_file() and item.suffix.lower() in MAIL_SUFFIXES:
+                emails.extend(load_mail_file(item))
+        return emails
+    return load_mail_file(path)
+
+
+def load_inbox_json(path: Path) -> list[Email]:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict):
         data = data.get("emails", [])
@@ -99,7 +129,11 @@ def _load_ics(path: Path) -> tuple[list[CalendarEvent], list[str]]:
     reported as issues and skipped — never silently created, never a
     crash.
     """
-    text = path.read_text(encoding="utf-8").replace("\r\n ", "")
+    return _parse_ics_text(path.read_text(encoding="utf-8"))
+
+
+def _parse_ics_text(text: str) -> tuple[list[CalendarEvent], list[str]]:
+    text = text.replace("\r\n ", "").replace("\r\n", "\n")
     events: list[CalendarEvent] = []
     issues: list[str] = []
     for i, block in enumerate(re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", text, re.S)):

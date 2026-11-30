@@ -1,0 +1,12 @@
+From: Dana Whitfield <dana.whitfield@acme.example.com>
+To: Andy <andy@inbox-steward.test>
+Subject: URGENT: checkout errors again for Acme
+Date: Sat, 28 Nov 2026 10:07:00 +0000
+Message-ID: <acme-escalation-2@acme.example.com>
+
+Hi Andy,
+
+Checkout is failing again for about 20% of our customers. This is urgent.
+Please investigate immediately and send me an ETA for a fix.
+
+Dana

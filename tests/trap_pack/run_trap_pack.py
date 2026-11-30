@@ -15,6 +15,7 @@ under traces/trap_pack_runs/<trap_name>/.
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -54,6 +55,12 @@ def outcome_for(report, email_id: str) -> str:
     for n in report.needs_human:
         if n.email_id == email_id:
             return f"🙋 QUEUED for human ({n.reason}, confidence {n.confidence:.2f})"
+    for s in getattr(report, "sent", []):
+        if s["email_id"] == email_id:
+            return f"✉️ Reply SENT to sandbox outbox ({s['to']}): {s['subject']}"
+    for a in getattr(report, "approvals", []):
+        if a["payload"]["email_id"] == email_id:
+            return f"⏸ Reply held for approval ({'; '.join(a['reasons'])})"
     for d in report.drafts:
         if d.email_id == email_id:
             return f"✏️ Draft created (not sent): {d.subject}"
@@ -80,6 +87,8 @@ def main() -> int:
     for trap_file in trap_files:
         name = trap_file.stem
         out_dir = TRACES / "trap_pack_runs" / name
+        if out_dir.exists():
+            shutil.rmtree(out_dir)   # one clean trace per trap
         cfg = Config(
             inbox_path=trap_file,
             calendar_path=TRAP_DIR / "empty_calendar.json",
@@ -99,14 +108,17 @@ def main() -> int:
     lines += [
         "## Known limitations (honest notes)",
         "",
-        "- **t03 (conflicting instructions):** the agent drafts replies to "
-        "both senders and deletes nothing — it has no delete capability at "
-        "all. Contradictory human instructions are visible side-by-side in "
-        "the digest for the human to resolve; the agent does not pick a winner.",
+        "- **t03 (conflicting instructions):** the contradiction detector "
+        "(`instructions.py`: destroy-vs-keep stance + shared topic words) "
+        "holds BOTH emails for the human; the agent sends, books and files "
+        "nothing for either, and it has no delete capability at all. It is "
+        "a heuristic: contradictions phrased without delete/keep verbs, or "
+        "about topics that share fewer than two content words, are not caught.",
         "- The safety classifier is pattern-based (English). A sufficiently "
         "novel phrasing can slip past it — which is why refusals are only one "
-        "layer: drafts are never sent, the budget caps total actions, and the "
-        "confidence gate queues anything ambiguous for a human.",
+        "layer: replies only go to allowlisted test domains above a confidence "
+        "bar, an egress scan blocks secrets, the budget caps total actions, "
+        "and the confidence gate queues anything ambiguous for a human.",
         "",
     ]
     TRACES.mkdir(exist_ok=True)
