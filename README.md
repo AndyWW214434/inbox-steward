@@ -8,18 +8,12 @@ Architecture: [AGENT.md](AGENT.md) · Guardrails: [SAFETY.md](SAFETY.md) · Trap
 InboxSteward runs your inbox, and it knows when to stop. Every email
 goes through four steps:
 
-- **1. Safety screen** (rules): removes any text that tries to give the
-  assistant orders, including text hidden in HTML, base64 or zero-width
-  characters. It never obeys that text and handles the rest of the email
-  normally. It also redacts secrets and blocks requests for money,
-  passwords or keys.
-- **2. Rules:** sorts the email (urgent, action, FYI, newsletter), finds
-  what is asked and by when, and checks attachments for problems: bad
-  rows, totals that don't add up, conflicting deadlines.
-- **3. LLM** (optional): asked once, only if the rules are unsure. If its
-  confidence is at least 0.80, its answer is used.
-- **4. You:** only for real decisions: payments, purchases, contracts,
-  conflicting deadlines, or an email nobody is sure about.
+| Step | What it does |
+|---|---|
+| **1. Safety screen** (rules) | • Removes text that tries to give the assistant orders, even when it is hidden in HTML, base64 or zero-width characters<br>• Never obeys that text, and handles the rest of the email normally<br>• Redacts secrets<br>• Blocks requests for money, passwords or keys |
+| **2. Rules** | • Sorts the email: urgent, action, FYI or newsletter<br>• Finds what is asked and by when<br>• Checks attachments for bad rows, totals that don't add up and conflicting deadlines |
+| **3. LLM** (optional) | • Asked once, only if the rules are unsure<br>• Its answer is used if its confidence is 0.80 or more |
+| **4. You** | • Only for real decisions: payments, purchases, contracts, conflicting deadlines<br>• Or for an email nobody is sure about |
 
 **How confidence works.** The rules give each email a score from 0 to 1.
 The score comes from keywords: each signal word such as "urgent",
