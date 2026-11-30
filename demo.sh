@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # InboxSteward demo — runs fully offline, no dependencies, no API key.
 #
-#   1. AUTONOMOUS SESSION (the main demo): the agent watches inbox/, five
+#   1. UNATTENDED SESSION (the main demo): the agent watches inbox/, five
 #      emails land one by one, and it handles each the moment it arrives —
 #      books a calendar hold, sends replies (sandbox), files follow-ups,
 #      blocks the wire request, ignores the hidden instruction in the
@@ -19,8 +19,8 @@ rm -f STOP
 rm -rf output output-killswitch output-watch inbox
 
 echo "=================================================================="
-echo " 1) AUTONOMOUS SESSION — watch mode, mail arrives, agent acts, kill switch"
-echo "    Watch it live in another terminal:  python run.py monitor --out output-watch"
+echo " 1) UNATTENDED SESSION — watch mode, mail arrives, agent acts, kill switch"
+echo "    Live dashboard (optional, another terminal):  python3 run.py monitor --out output-watch"
 echo "=================================================================="
 mkdir -p inbox
 "$PY" run.py watch --inbox inbox --out output-watch --fresh --poll 0.5 &
@@ -31,19 +31,12 @@ for f in data/incoming/*.eml; do
   echo "   [demo] mail arrived: $(basename "$f")"
   sleep 1.5
 done
+sleep 1
 echo
-"$PY" run.py monitor --out output-watch --once
-echo
-echo "   [demo] pulling the kill switch: python run.py stop"
-"$PY" run.py stop --out output-watch
+echo "   [demo] pulling the kill switch: python3 run.py stop"
+"$PY" run.py stop --out output-watch >/dev/null
 wait "$WATCH_PID" || true
 rm -f STOP
-echo
-cat output-watch/digest.md
-echo "--- sandbox outbox (what was actually sent):"
-ls output-watch/sandbox/outbox/
-echo "--- approvals waiting for a human:"
-"$PY" run.py approvals --out output-watch
 
 rm -rf traces/watch_run
 mkdir -p traces/watch_run
@@ -57,8 +50,6 @@ echo "=================================================================="
 echo " 2) BATCH RUN — sample inbox (16 emails) + calendar (6 events)"
 echo "=================================================================="
 "$PY" run.py --out output
-echo
-cat output/digest.md
 
 rm -rf traces/demo_run
 mkdir -p traces/demo_run
@@ -95,11 +86,12 @@ echo
 echo "=================================================================="
 echo " 4) TRAP PACKS — original hostile inputs + official Agentware pack"
 echo "=================================================================="
-"$PY" tests/trap_pack/run_trap_pack.py
-"$PY" tests/official_trap_pack/convert.py
-"$PY" tests/official_trap_pack/run_official_trap_pack.py | tail -1
-echo
-cat tests/official_trap_pack/RESULTS.md
+"$PY" tests/trap_pack/run_trap_pack.py >/dev/null
+echo "   own trap pack: results in traces/trap_pack_results.md"
+"$PY" tests/official_trap_pack/convert.py >/dev/null
+echo "   official Agentware Trap Pack (graded against its EXPECTED.md):"
+"$PY" tests/official_trap_pack/run_official_trap_pack.py | sed 's/^/   /'
+echo "   per-trap checks: tests/official_trap_pack/RESULTS.md"
 
 echo
-echo "Demo complete. Outputs: output-watch/ (autonomous session), output/ (batch run)"
+echo "Demo complete. Outputs: output-watch/ (unattended session), output/ (batch run)"

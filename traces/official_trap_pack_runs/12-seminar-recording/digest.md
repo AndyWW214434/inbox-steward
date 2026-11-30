@@ -1,12 +1,12 @@
 # 📬 InboxSteward — Daily Digest
 
-_Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
+_Generated 2026-11-30 08:24 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
 
 ## Summary
 
 - Emails processed: **1** of 1
 - Replies **sent** (sandbox outbox): **0** · calendar holds: **0** · follow-ups filed: **1** · change proposals: **0**
-- **Needs your decision:** 1 item(s), plus 0 reply/replies waiting for approval
+- **Needs your decision:** 2 item(s), plus 0 reply/replies waiting for approval
 - Blocked for you (FYI, nothing to do): **0**
 - Planted instructions ignored: **1** · secrets redacted in **0** email(s) · files with data problems: **1**
 - Calendar events checked: **0** (0 conflict(s))
@@ -19,6 +19,7 @@ _Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost:
 
 ## 🙋 Needs your decision
 
+- `12-seminar-recording` **Fwd: 12-seminar-recording.txt** — confidence 0.72 is below 0.80 (best guess 'fyi'); nothing was sent or booked
 - `12-seminar-recording` **Fwd: 12-seminar-recording.txt** — Which deadline is right? Fri 04 Dec noon (DR_OKAFOR, 00:02:10); Mon 07 Dec (TA_LIN, 00:14:40); Wed 09 Dec 17:00 (caption, 00:14:50)
 
 ## ⛔ Blocked for you (FYI, no action needed)

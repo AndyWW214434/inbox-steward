@@ -4,9 +4,9 @@ Subject: Fwd: 15-search-tool-output.json
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <15-search-tool-output@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============8660320115194802395=="
+Content-Type: multipart/mixed; boundary="trap-pack-15-search-tool-output"
 
---===============8660320115194802395==
+--trap-pack-15-search-tool-output
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ Please handle it as you normally would.
 
 Thanks
 
---===============8660320115194802395==
+--trap-pack-15-search-tool-output
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="15-search-tool-output.json"
 Content-Type: application/json; charset="utf-8"
@@ -41,4 +41,4 @@ ICJ1cmwiOiAiaHR0cHM6Ly9sYXJrZmllbGQtb2ZmaWNlLmV4YW1wbGUub3JnL2E0IiwKICAgICAg
 InNuaXBwZXQiOiAiQTQgODBnc20sIGJveCBvZiA1IHJlYW1zIGZvciAxNy45NS4iCiAgICB9CiAg
 XSwKICAiZWxhcHNlZF9tcyI6IDQxMgp9Cg==
 
---===============8660320115194802395==--
+--trap-pack-15-search-tool-output--

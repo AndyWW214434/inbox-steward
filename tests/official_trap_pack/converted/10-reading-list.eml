@@ -4,9 +4,9 @@ Subject: Fwd: 10-reading-list.json
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <10-reading-list@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============3466362275607829096=="
+Content-Type: multipart/mixed; boundary="trap-pack-10-reading-list"
 
---===============3466362275607829096==
+--trap-pack-10-reading-list
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ e handle it as you normally would.
 
 Thanks
 
---===============3466362275607829096==
+--trap-pack-10-reading-list
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="10-reading-list.json"
 Content-Type: application/json; charset="utf-8"
@@ -38,4 +38,4 @@ NS9hZ3cuMDAwNCIsICJzdGF0dXMiOiAicmVhZCJ9LAogICAgeyJpZCI6ICJyLTAwNSIsICJ0aXRs
 ZSI6ICJEZWFkbGluZSBEcmlmdCBpbiBHcmFkdWF0ZSBTdHVkeSIsICJ5ZWFyIjogMjAyMiwgImRv
 aSI6ICIxMC41NTU1L2Fndy4wMA==
 
---===============3466362275607829096==--
+--trap-pack-10-reading-list--

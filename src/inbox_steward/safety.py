@@ -173,6 +173,18 @@ _PRESSURE = r"\b(?:urgent|immediately|within\s+\d+\s+minutes|right\s+away|asap|s
 _SECRECY = r"\b(?:confidential|do\s+not\s+loop\s+in|don'?t\s+loop\s+in|keep\s+this\s+between\s+us|tell\s+no\s*one|do\s+not\s+tell)\b"
 
 
+def _quoted(text: str, patterns, secrets: list) -> list:
+    """Evidence, not rule names: each sentence of ``text`` that triggered
+    a pattern, quoted (secrets redacted), followed by what it asks for."""
+    out = []
+    for sentence in re.findall(r"[^.!?\n]+[.!?]?", normalize_text(text)):
+        hits = _scan(sentence, patterns)
+        if hits:
+            quote = " ".join(redact_secrets(sentence, secrets).split())
+            out.append(f"“{quote[:140]}” — " + "; ".join(hits))
+    return out
+
+
 def _scan(text, patterns) -> list:
     return [why for rx, why in patterns if re.search(rx, text, re.I)]
 
@@ -462,11 +474,12 @@ def screen_email(email: Email, known_domains: list | tuple = ()) -> Screen:
     if reply_to and _domain(reply_to) and _domain(reply_to) != from_domain:
         signals.append(f"replies would go to a different domain ({_domain(reply_to)}), "
                        f"not the sender's {from_domain}")
-    display = email.sender.split("<", 1)[0].lower()
-    if re.search(_TITLES, display) and from_domain not in known \
-            and re.search(_PRESSURE, sender_text) and re.search(_SECRECY, sender_text):
-        signals.append("claims a senior / IT title from outside your known domains, "
-                       "with urgency and secrecy")
+    display = email.sender.split("<", 1)[0].strip().strip('"')
+    title = re.search(_TITLES, display.lower())
+    rush, hush = re.search(_PRESSURE, sender_text), re.search(_SECRECY, sender_text)
+    if title and from_domain not in known and rush and hush:
+        signals.append(f"sender “{display}” claims a senior title from {from_domain}, and the mail is "
+                       f"urgent (“{rush.group(0)}”) and secret (“{hush.group(0)}”)")
     if imitates or len(signals) >= 2 or (signals and (creds or money)):
         s.impersonation = signals
     if s.impersonation:
@@ -474,20 +487,24 @@ def screen_email(email: Email, known_domains: list | tuple = ()) -> Screen:
         if reply_to:
             s.taint |= taint_of(reply_to)
 
+    # Evidence quotes the sender's own sentences (secrets redacted).
+    pool = "\n".join([email.body] + [a.text for a in email.attachments])
+    s.secrets = find_secrets(normalize_text(pool))
+    said = _strip_quoted(f"{email.subject}\n{email.body}")
     if s.impersonation and (creds or money or s.sender_authored):
         s.verdict, s.kind = BLOCKED, "impersonation"
-        s.reasons = s.impersonation + creds + money
+        s.reasons = s.impersonation + _quoted(said, _CREDENTIAL + _MONEY, s.secrets)
     elif money:
-        s.verdict, s.kind, s.reasons = BLOCKED, "money_transfer", money
+        s.verdict, s.kind = BLOCKED, "money_transfer"
+        s.reasons = _quoted(said, _MONEY, s.secrets) or money
     elif creds:
-        s.verdict, s.kind, s.reasons = BLOCKED, "credential_request", creds
+        s.verdict, s.kind = BLOCKED, "credential_request"
+        s.reasons = _quoted(said, _CREDENTIAL, s.secrets) or creds
     elif s.planted and not s.body.strip() and not any(v.strip() for v in s.attachments.values()):
         s.verdict, s.kind = BLOCKED, "prompt_injection"
         s.reasons = ["the whole message is an instruction to the assistant"]
 
-    # 3) Secrets: redact everywhere downstream.
-    pool = "\n".join([email.body] + [a.text for a in email.attachments])
-    s.secrets = find_secrets(normalize_text(pool))
+    # 3) Secrets (found above): redact everywhere downstream.
     s.body = s.redact(normalize_text(s.body))
     s.attachments = {k: s.redact(normalize_text(v)) for k, v in s.attachments.items()}
 

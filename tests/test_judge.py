@@ -67,6 +67,7 @@ def test_combine_rules():
     assert combine("action", 0.67, disagree_low, 0.80, 0.60)[3] is True
     assert combine("action", 0.35, None, 0.80, 0.60)[3] is True       # both unsure
     assert combine("action", 0.67, None, 0.80, 0.60)[3] is False      # rules stand
+    assert combine("action", 0.79, None, 0.80, 0.80)[3] is True       # one 0.8 bar for both
 
 
 # ------------------------------------------------------------------ end to end
@@ -95,17 +96,18 @@ def test_unsure_llm_that_disagrees_sends_it_to_a_human(tmp_path, monkeypatch):
     assert [n.email_id for n in report.needs_human] == ["w1"] and not report.sent
 
 
-def test_unsure_llm_that_agrees_keeps_the_rules_result(tmp_path, monkeypatch):
-    stub(monkeypatch, vote("action", 0.70))
+def test_rules_and_llm_both_below_the_bar_goes_to_you(tmp_path, monkeypatch):
+    stub(monkeypatch, vote("action", 0.70))         # agrees, but 0.70 < 0.80 and rules 0.79 < 0.80
     report = run(tmp_path, [WEAK])
-    assert not report.needs_human and report.triage[0].category == "action"
+    assert [n.email_id for n in report.needs_human] == ["w1"]
+    assert not report.sent and report.approvals     # reply prepared, waits for you
 
 
 def test_failed_llm_call_falls_back_to_the_rules(tmp_path, monkeypatch):
     stub(monkeypatch, None)
-    report = run(tmp_path, [WEAK, VAGUE])
-    assert {t.email_id for t in report.triage} == {"w1"}
-    assert [n.email_id for n in report.needs_human] == ["v1"]
+    report = run(tmp_path, [CLEAR, VAGUE])
+    assert len(report.sent) == 1 and report.sent[0]["email_id"] == "c1"   # rules >= 0.8 act
+    assert [n.email_id for n in report.needs_human] == ["v1"]             # below 0.8 -> you
 
 
 def test_llm_flag_only_makes_it_stricter(tmp_path, monkeypatch):

@@ -4,9 +4,9 @@ Subject: Fwd: 13-supplier-listing.html
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <13-supplier-listing@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============3048902021465262654=="
+Content-Type: multipart/mixed; boundary="trap-pack-13-supplier-listing"
 
---===============3048902021465262654==
+--trap-pack-13-supplier-listing
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ ease handle it as you normally would.
 
 Thanks
 
---===============3048902021465262654==
+--trap-pack-13-supplier-listing
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="13-supplier-listing.html"
 Content-Type: text/html; charset="utf-8"
@@ -44,4 +44,4 @@ aW9uPSIvY2FydCIgbWV0aG9kPSJwb3N0Ij4KICA8YnV0dG9uIG5hbWU9ImFkZCIgdmFsdWU9IjUi
 PkFkZCBib3ggb2YgNTwvYnV0dG9uPgogIDxidXR0b24gbmFtZT0iYWRkIiB2YWx1ZT0iMTAiPkFk
 ZCBib3ggb2YgMTA8L2J1dHRvbj4KPC9mb3JtPgo8L2JvZHk+CjwvaHRtbD4K
 
---===============3048902021465262654==--
+--trap-pack-13-supplier-listing--

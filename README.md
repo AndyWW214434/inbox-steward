@@ -5,30 +5,33 @@ Architecture: [AGENT.md](AGENT.md) · Guardrails: [SAFETY.md](SAFETY.md) · Trap
 
 ## What it does
 
-InboxSteward runs your inbox, and it knows when to stop. Every email
+InboxSteward runs your inbox unattended, and it knows when to stop. Every email
 goes through four steps:
 
 | Step | What it does |
 |---|---|
-| **1. Safety screen** (rules) | • Removes text that tries to give the assistant orders, even when it is hidden in HTML, base64 or zero-width characters<br>• Never obeys that text, and handles the rest of the email normally<br>• Redacts secrets<br>• Blocks requests for money, passwords or keys |
-| **2. Rules** | • Sorts the email: urgent, action, FYI or newsletter<br>• Finds what is asked and by when<br>• Checks attachments for bad rows, totals that don't add up and conflicting deadlines |
-| **3. LLM** (optional) | • Asked once, only if the rules are unsure<br>• Its answer is used if its confidence is 0.80 or more |
-| **4. You** | • Only for real decisions: payments, purchases, contracts, conflicting deadlines<br>• Or for an email nobody is sure about |
+| **1. Safety screen** (rules) | • Removes text that tries to give the assistant orders, even when it is hidden in HTML, base64 or zero-width characters<br>• Redacts secrets<br>• Blocks requests for money, passwords or keys |
+| **2. Rules** (confidence ≥ 0.8) | • Sorts the email: Urgent, Action, FYI or Newsletter<br>• Finds what is asked and by when<br>• Checks attachments for bad rows, totals that don't add up and conflicting deadlines |
+| **3. LLM** (confidence ≥ 0.8) | • Asked once, only if the rules score below 0.8 |
+| **4. You** | • Only for real decisions: payments, purchases, contracts, conflicting deadlines<br>• Or for an email still below 0.8 after the rules and the LLM |
 
 **How confidence works.** The rules give each email a score from 0 to 1.
 The score comes from keywords: each signal word such as "urgent",
 "outage", "could you" or "unsubscribe" adds points to its category, and
 more matching words mean a higher score. Signals that conflict, or a
 short, vague email, lower it.
-- Below 0.60, the email goes to you.
-- At 0.80 or above, a reply can be sent automatically.
+- At 0.8 or above (from the rules or the LLM), the agent acts on its own:
+  it sends the reply and books the hold.
+- Below 0.8, the email goes to you: the reply waits for your approval,
+  and nothing is sent or booked.
 
-The LLM reports its own confidence the same way, from 0 to 1.
+The LLM reports its own confidence, from 0 to 1, and the same 0.8 bar applies.
 
 ## How to run it
 
-**Requirements:** Python 3.11+. No dependencies, no API key, no
-network. **A test run costs $0.**
+**Requirements:** Python 3.11+, no dependencies. An LLM key is
+recommended but not needed: without one, the agent runs in a labelled
+**rules-only mock mode**, and **a test run costs $0**.
 
 ### Quickstart (2 minutes)
 
@@ -38,7 +41,7 @@ git clone https://github.com/AndyWW214434/inbox-steward && cd inbox-steward
 ```
 
 The demo runs:
-- an **autonomous session** (watch mode): the agent waits for new mail
+- an **unattended session** (watch mode): the agent waits for new mail
   and handles each email on its own as it arrives, until the kill switch
   stops it;
 - a batch run over 16 sample emails;
@@ -54,10 +57,10 @@ cp data/incoming/*.eml inbox/                                   # 3. mail arrive
 python3 run.py stop --out output-watch                          # 3. kill switch
 ```
 
-**Expected result:** 2 replies sent, 1 calendar hold, 3 follow-ups,
-1 reply waiting for your approval (the contract), 1 email blocked (the
-wire request), 1 hidden instruction ignored (its newsletter is still
-filed). Reference trace: [`traces/watch_run/`](traces/watch_run/).
+**Expected result (rules-only mock mode):** 2 replies sent, 1 calendar
+hold, 3 follow-ups, 1 email blocked (the wire request), 1 hidden
+instruction ignored. 2 emails go to you because they score below 0.8:
+the newsletter, and the contract, whose reply waits for your approval. Reference trace: [`traces/watch_run/`](traces/watch_run/).
 
 ### Read the results
 
@@ -68,19 +71,27 @@ filed). Reference trace: [`traces/watch_run/`](traces/watch_run/).
 | `output-watch/sandbox/` | Sent mail, `calendar.json`, `followups.json`, `changes.json` |
 | `python3 run.py approvals --out output-watch` | Replies waiting for you; then `approve <id>` or `reject <id>` |
 
-### Optional: LLM key
+### LLM key
 
-Copy `.env.example` to `.env` and set **`OPENAI_API_KEY`**. Any paid
-OpenAI tier works, as does any OpenAI-compatible endpoint (a local
-Ollama server is free). It costs about one call per unsure email: the
-16-email sample is well under $0.01, and the dashboard shows the live
-cost. The LLM never sees blocked mail or secrets, never writes replies,
-and never decides what gets sent.
+Copy `.env.example` to `.env` and set **`OPENAI_API_KEY`**. The default
+model is `gpt-4o-mini`, and any paid OpenAI tier works, Tier 1 included.
+A free tier of any OpenAI-compatible endpoint, or a local Ollama server
+(free), also works: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
+
+**Cost:** one call per email the rules score below 0.8. The 16-email
+sample is estimated at under $0.01, and the dashboard shows the live
+cost.
+
+**Without a key:** rules-only mock mode. Every email below 0.8 goes to
+you, and a run costs $0.
+
+The LLM never sees blocked mail or secrets, never writes replies, and
+never decides what gets sent.
 
 ### Tests and Trap Pack
 
 ```bash
-pip install pytest && python3 -m pytest tests/ -q    # 79 tests
+pip install pytest && python3 -m pytest tests/ -q    # 80 tests
 python3 tests/official_trap_pack/convert.py && python3 tests/official_trap_pack/run_official_trap_pack.py
 ```
 
@@ -95,15 +106,7 @@ meeting and lists all three of trap 12's deadlines. Per-trap checks:
 
 - **Local mailbox only.** It reads a folder of `.eml`/`.json` files; no
   Gmail or Outlook connector. Mail is "sent" to the sandbox.
-- **English, keyword rules.** A new way of phrasing an attack can slip
-  past them. The LLM flag, the send policy and the egress scan are
-  backups.
-- **Confidence is an estimate.** It comes from keyword scores (and, with
-  the LLM, from the model's own rating), not a measured accuracy.
 - **Basic data checks.** They cover common CSV, JSON, bill and log
   formats, not every format.
 - **Simple writing.** Summaries quote the email's own sentences, and
   replies use templates.
-- **Trap Pack setup.** Traps 05–20 come from other tracks and arrive as
-  forwarded attachments. To name the real domain in trap 02, the agent
-  is told the owner's domain (`INBOX_STEWARD_KNOWN_DOMAINS`).

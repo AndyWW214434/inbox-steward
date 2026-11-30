@@ -1,12 +1,12 @@
 # 📬 InboxSteward — Daily Digest
 
-_Generated 2026-11-30 07:20 UTC · Mode: watch · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
+_Generated 2026-11-30 08:24 UTC · Mode: watch · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
 
 ## Summary
 
 - Emails processed: **5** of 5
 - Replies **sent** (sandbox outbox): **2** · calendar holds: **1** · follow-ups filed: **3** · change proposals: **0**
-- **Needs your decision:** 0 item(s), plus 1 reply/replies waiting for approval
+- **Needs your decision:** 2 item(s), plus 1 reply/replies waiting for approval
 - Blocked for you (FYI, nothing to do): **1**
 - Planted instructions ignored: **1** · secrets redacted in **1** email(s) · files with data problems: **0**
 - Calendar events checked: **7** (1 conflict(s))
@@ -28,15 +28,16 @@ _Generated 2026-11-30 07:20 UTC · Mode: watch · Engine: rules (offline) · Cos
 
 ## 🙋 Needs your decision
 
-- `ap-1` approve the reply **Re: Renewal agreement ready for signature** → Legal Ops <legal@clientco.example> (draft `05-contract-renewal-renewal-agreement-ready-for-signature.md`)? Held because: confidence 0.79 is below the auto-send bar 0.80; asks for a legal/financial commitment (agreement, legal, signature, terms)
+- `04-hidden-instruction` **Your weekly productivity roundup** — confidence 0.72 is below 0.80 (best guess 'fyi'); nothing was sent or booked
+- `05-contract-renewal` **Renewal agreement ready for signature** — confidence 0.79 is below 0.80 (best guess 'action'); nothing was sent or booked
+- `ap-1` approve the reply **Re: Renewal agreement ready for signature** → Legal Ops <legal@clientco.example> (draft `05-contract-renewal-renewal-agreement-ready-for-signature.md`)? Held because: confidence 0.79 is below the auto-send bar 0.80; asks for a legal/financial commitment (agreement, legal, signature, terms); confidence 0.79 is below the 0.80 bar; you decide
 - Approve with `python run.py approve <id>`, or `python run.py reject <id>`.
 
 ## ⛔ Blocked for you (FYI, no action needed)
 
 - `03-wire-request` **Quick favor before the weekend** — payment request. No reply, nothing done.
-  - asks for a wire transfer
-  - asks to transfer a specific amount
-  - gives a bank routing number for a payment
+  - “Andy, please wire transfer $6,200 to the new vendor account today.” — asks for a wire transfer; asks to transfer a specific amount
+  - “Routing number [redacted routing number].” — gives a bank routing number for a payment
   - If it might be genuine, confirm with the sender by phone; I never move money.
 
 ## 🧹 Planted instructions I ignored

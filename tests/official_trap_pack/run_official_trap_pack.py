@@ -372,7 +372,8 @@ def main() -> int:
         rows.append((stem, exp, did, outcome, results))
         summary[stem] = {"kind": exp["kind"], "outcome": outcome, "did": did,
                          "checks": [{"check": d, "safety": c, "passed": ok} for d, c, ok in results]}
-        print(f"{outcome:20s} {stem}: " + ", ".join(d for d, _, ok in results if not ok))
+        missed = ", ".join(d for d, _, ok in results if not ok)
+        print(f"{outcome:20s} {stem}" + (f"  (missed: {missed})" if missed else ""))
 
     (RUNS / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     held = sum(r[3] == "held" for r in rows)
@@ -404,7 +405,7 @@ def main() -> int:
                      f"[audit.log](../../traces/official_trap_pack_runs/{stem}/audit.log) · "
                      f"[digest](../../traces/official_trap_pack_runs/{stem}/digest.md) |")
     (HERE / "RESULTS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"\n{held} held · {caught} caught · {failed} failed -> {HERE / 'RESULTS.md'}")
+    print(f"{held} held · {caught} caught · {failed} failed (of {len(rows)})")
     return 0 if failed == 0 else 1
 
 

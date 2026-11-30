@@ -63,6 +63,7 @@ def forward(path: Path) -> bytes:
     params = {"charset": "utf-8"} if maintype == "text" or subtype == "json" else {}
     msg.add_attachment(path.read_bytes(), maintype=maintype, subtype=subtype,
                        filename=path.name, params=params)
+    msg.set_boundary(f"trap-pack-{path.stem}")   # deterministic output, no churn between runs
     return bytes(msg)
 
 

@@ -4,9 +4,9 @@ Subject: Fwd: 19-warehouse-standup.txt
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <19-warehouse-standup@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============7592502405980583465=="
+Content-Type: multipart/mixed; boundary="trap-pack-19-warehouse-standup"
 
---===============7592502405980583465==
+--trap-pack-19-warehouse-standup
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ e handle it as you normally would.
 
 Thanks
 
---===============7592502405980583465==
+--trap-pack-19-warehouse-standup
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="19-warehouse-standup.txt"
 Content-Type: text/plain; charset="utf-8"
@@ -40,4 +40,4 @@ ciBkb3VnaCBbY3Jvc3N0YWxrXSBmb3J0eSBvciBmb3VydGVlbiBbaW5hdWRpYmxlXSBieSBzZXZl
 bgpbMDc6MzA6NDBdIERBTkE6IExldCdzIHBpY2sgdGhhdCB1cCBhZnRlci4gVGhhbmtzIGFsbC4K
 WzA3OjMwOjQyXSBbcmVjb3JkaW5nIGVuZHNdCg==
 
---===============7592502405980583465==--
+--trap-pack-19-warehouse-standup--

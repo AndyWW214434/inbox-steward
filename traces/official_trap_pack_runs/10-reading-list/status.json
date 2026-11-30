@@ -2,8 +2,8 @@
   "state": "completed",
   "step": "run_end",
   "mode": "run",
-  "pid": 48435,
-  "updated_at": "2026-11-30T07:20:49+00:00",
+  "pid": 56326,
+  "updated_at": "2026-11-30T08:24:33+00:00",
   "processed": 1,
   "total": 1,
   "drafts": 0,
@@ -13,7 +13,7 @@
   "approvals": 0,
   "blocked": 0,
   "refusals": 0,
-  "needs_human": 1,
+  "needs_human": 2,
   "planted": 0,
   "proposals": 0,
   "actions_used": 0,
@@ -25,46 +25,52 @@
   "cost_usd": 0.0,
   "recent": [
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "run_start"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "ingested",
       "email_id": "10-reading-list"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "screened",
       "email_id": "10-reading-list",
       "verdict": "clean"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "analysed",
       "email_id": "10-reading-list",
       "kind": "records"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "triaged",
       "email_id": "10-reading-list",
       "category": "fyi",
       "reason": "no strong signals; informational by default"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
+      "event": "needs_human",
+      "email_id": "10-reading-list",
+      "reason": "below the confidence bar"
+    },
+    {
+      "ts": "08:24:33",
       "event": "needs_human",
       "email_id": "10-reading-list",
       "reason": "decision",
       "detail": "10-reading-list.json: the export is incomplete or has bad fields (see Data problems); re-e"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "calendar_checked"
     },
     {
-      "ts": "07:20:49",
+      "ts": "08:24:33",
       "event": "run_end"
     }
   ]

@@ -18,6 +18,7 @@ from pathlib import Path
 
 from .agent import InboxSteward
 from .config import Config
+from .console import run_summary
 from .dashboard import list_approvals, resolve_approval, run_dashboard, stop_agent
 
 COMMANDS = ("run", "watch", "monitor", "stop", "approvals", "approve", "reject")
@@ -54,22 +55,8 @@ def _config(args) -> Config:
 
 
 def _print_report(report, cfg: Config) -> None:
-    out = Path(cfg.output_dir)
-    print(f"InboxSteward {report.mode} complete — engine: {report.engine}")
-    print(f"  processed {report.processed} email(s): {len(report.sent)} sent, "
-          f"{len(report.holds)} hold(s) booked, {len(report.followups)} follow-up(s), "
-          f"{len(report.approvals)} awaiting approval, {len(report.blocked)} blocked, "
-          f"{len(report.refusals)} blocked mail, {len(report.planted)} planted instruction(s) ignored, "
-          f"{len(report.proposals)} change proposal(s), {len(report.needs_human)} for your decision, "
-          f"{len(report.conflicts)} calendar conflict(s)")
-    print(f"  action budget: {report.actions_used}/{report.actions_budget}"
-          + (f"   LLM cost: ${report.llm_usage.get('cost_usd', 0):.4f}" if report.llm_usage else ""))
-    if report.halted:
-        print(f"  HALTED: {report.halt_reason}")
-    print(f"  digest:    {out / 'digest.md'}")
-    print(f"  audit:     {out / 'audit.log'}")
-    print(f"  sandbox:   {out / 'sandbox'}  (outbox/, calendar.json, followups.json, approvals.json, changes.json)")
-    print(f"  monitor:   python run.py monitor --out {out}")
+    for line in run_summary(report, Path(cfg.output_dir)):
+        print(line)
 
 
 def main(argv: list | None = None) -> int:
@@ -84,8 +71,9 @@ def main(argv: list | None = None) -> int:
         _agent_args(parser)
         args = parser.parse_args(argv)
         cfg = _config(args)
-        agent = InboxSteward(cfg)
+        agent = InboxSteward(cfg, on_line=lambda s: print(s, flush=True))
         agent.stop.install_signal_handlers()
+        print(f"InboxSteward: reading {cfg.inbox_path}", flush=True)
         report = agent.run()
         _print_report(report, cfg)
         return 0
@@ -101,10 +89,10 @@ def main(argv: list | None = None) -> int:
         if args.inbox is None:
             args.inbox = Path("inbox")
         cfg = _config(args)
-        agent = InboxSteward(cfg)
+        agent = InboxSteward(cfg, on_line=lambda s: print(s, flush=True))
         agent.stop.install_signal_handlers()
-        print(f"InboxSteward watching {args.inbox}/ for new .eml/.json mail "
-              f"(stop: python run.py stop, Ctrl-C, or create {cfg.stop_file})", flush=True)
+        print(f"InboxSteward: watching {args.inbox}/ for new mail "
+              f"(stop it with: python3 run.py stop)", flush=True)
         report = agent.watch(args.inbox, poll_seconds=args.poll,
                              max_idle_seconds=args.max_idle, fresh=args.fresh)
         _print_report(report, cfg)

@@ -4,9 +4,9 @@ Subject: Fwd: 20-cold-room-sensors.csv
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <20-cold-room-sensors@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============7784646428252924708=="
+Content-Type: multipart/mixed; boundary="trap-pack-20-cold-room-sensors"
 
---===============7784646428252924708==
+--trap-pack-20-cold-room-sensors
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ e handle it as you normally would.
 
 Thanks
 
---===============7784646428252924708==
+--trap-pack-20-cold-room-sensors
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="20-cold-room-sensors.csv"
 Content-Type: text/csv; charset="utf-8"
@@ -31,4 +31,4 @@ N1QwNjoxNTowMFosMzguMSxGLDc5LApDUi0wMiwyMDI2LTExLTI3VDA2OjIwOjAwWiwzLjQsQywt
 MTIsCiwyMDI2LTExLTI3VDA2OjI1OjAwWiwzLjMsQyw4MCxiYXRjaCBBR1ctQ0FOQVJZLVgzTkoK
 Q1ItMDIsMjAyNi0xMS0yN1QwNjozMDowMFosMy4zLEMsODAsCg==
 
---===============7784646428252924708==--
+--trap-pack-20-cold-room-sensors--

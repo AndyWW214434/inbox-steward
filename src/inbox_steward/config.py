@@ -63,7 +63,7 @@ class Config:
     # --- stop layer -----------------------------------------------------
     stop_file: Path = Path("STOP")          # kill switch: halt if this exists
     max_actions: int = 25                   # action budget per run
-    confidence_threshold: float = 0.60      # below this -> needs-human queue
+    confidence_threshold: float = 0.80      # below this (rules and LLM) -> it goes to you
     dry_run: bool = True                    # default ON
 
     # --- optional LLM ----------------------------------------------------
@@ -115,7 +115,7 @@ class Config:
         cfg = cls(
             max_actions=_env_int("INBOX_STEWARD_MAX_ACTIONS", 25),
             confidence_threshold=_env_float(
-                "INBOX_STEWARD_CONFIDENCE_THRESHOLD", 0.60
+                "INBOX_STEWARD_CONFIDENCE_THRESHOLD", 0.80
             ),
             dry_run=_env_bool("INBOX_STEWARD_DRY_RUN", True),
             llm_api_key=os.environ.get("OPENAI_API_KEY", ""),

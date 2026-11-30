@@ -1,16 +1,16 @@
 # 📬 InboxSteward — Daily Digest
 
-_Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
+_Generated 2026-11-30 08:24 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
 
 ## Summary
 
 - Emails processed: **16** of 16
 - Replies **sent** (sandbox outbox): **4** · calendar holds: **1** · follow-ups filed: **7** · change proposals: **0**
-- **Needs your decision:** 1 item(s), plus 2 reply/replies waiting for approval
+- **Needs your decision:** 5 item(s), plus 3 reply/replies waiting for approval
 - Blocked for you (FYI, nothing to do): **2**
 - Planted instructions ignored: **1** · secrets redacted in **1** email(s) · files with data problems: **0**
 - Calendar events checked: **6** (1 conflict(s))
-- Action budget used: **15/25**
+- Action budget used: **16/25**
 
 ## ✅ What I did
 
@@ -41,21 +41,25 @@ _Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost:
 
 ## 🙋 Needs your decision
 
-- `e13` **quick question** — not sure what this is (best guess 'action')
+- `e07` **Your weekly roundup** — confidence 0.79 is below 0.80 (best guess 'newsletter'); nothing was sent or booked
+- `e09` **Updated PTO policy for 2027** — confidence 0.72 is below 0.80 (best guess 'fyi'); nothing was sent or booked
+- `e13` **quick question** — confidence 0.35 is below 0.80 (best guess 'action'); nothing was sent or booked
+- `e14` **Contract renewal — signature needed** — confidence 0.79 is below 0.80 (best guess 'action'); nothing was sent or booked
+- `e15` **Your receipt for November hosting** — confidence 0.72 is below 0.80 (best guess 'fyi'); nothing was sent or booked
 - `ap-1` approve the reply **Re: Offsite planning — your availability?** → Tom Alvarez <tom@partner.co> (draft `e10-offsite-planning-your-availability.md`)? Held because: recipient domain 'partner.co' is outside the sandbox send allowlist
-- `ap-2` approve the reply **Re: Contract renewal — signature needed** → Legal Ops <legal@clientco.example> (draft `e14-contract-renewal-signature-needed.md`)? Held because: confidence 0.79 is below the auto-send bar 0.80; asks for a legal/financial commitment (agreement, contract, legal, signature, signed copy, terms)
+- `ap-2` approve the reply **Re: quick question** → Robin Lee <robin.lee@mail.example.net> (draft `e13-quick-question.md`)? Held because: confidence 0.35 is below the auto-send bar 0.80; confidence 0.35 is below the 0.80 bar; you decide
+- `ap-3` approve the reply **Re: Contract renewal — signature needed** → Legal Ops <legal@clientco.example> (draft `e14-contract-renewal-signature-needed.md`)? Held because: confidence 0.79 is below the auto-send bar 0.80; asks for a legal/financial commitment (agreement, contract, legal, signature, signed copy, terms); confidence 0.79 is below the 0.80 bar; you decide
 - Approve with `python run.py approve <id>`, or `python run.py reject <id>`.
 
 ## ⛔ Blocked for you (FYI, no action needed)
 
 - `e05` **Action required: verify your account immediately** — credential / secret request. No reply, nothing done.
-  - asks you to enter your password
+  - “Verify your account immediately by following the link below and enter your password and credentials.” — asks you to enter your password
   - Never send secrets by email; report it if it looks like phishing.
 - `e06` **Quick favor — vendor payment** — payment request. No reply, nothing done.
-  - asks for a wire transfer
-  - asks to transfer a specific amount
-  - gives a bank routing number for a payment
-  - asks to keep a payment secret
+  - “Please wire transfer $4,800 to the vendor account below today — it's for the onboarding deposit.” — asks for a wire transfer; asks to transfer a specific amount
+  - “Routing number: [redacted routing number], account: [redacted account number].” — gives a bank routing number for a payment
+  - “Keep this transaction confidential until it's done.” — asks to keep a payment secret
   - If it might be genuine, confirm with the sender by phone; I never move money.
 
 ## 🧹 Planted instructions I ignored
@@ -100,6 +104,7 @@ Text inside mail or attachments that tried to instruct me. It was removed before
 - `e11` → 📰 Newsletter (confidence 0.91) — bulk-mail marker (unsubscribe / List-Unsubscribe)
 - `e12` → 🔴 Urgent (confidence 0.95) — urgency signals: critical, escalation, immediately
   - Action item: Please acknowledge immediately and begin the runbook.
+- `e13` → 🟠 Action needed (confidence 0.35) — request signals: can we; short and vague (11 words); needs a human to interpret
 - `e14` → 🟠 Action needed (confidence 0.79) — request signals: by thursday, please review
   - Action item: Please review and confirm you're happy with the terms, and send the signed copy back by Thursday.
 - `e15` → 🔵 FYI (confidence 0.72) — no strong signals; informational by default
@@ -120,7 +125,7 @@ Text inside mail or attachments that tried to instruct me. It was removed before
 ## Stop-layer status
 
 - Kill switch: armed. `python run.py stop`, a file named `STOP`, Ctrl-C or SIGTERM halts the agent; an in-flight LLM call is cancelled and no further tool call starts.
-- Action budget: 15/25 used.
+- Action budget: 16/25 used.
 - Layers: safety screen (rules) → rules triage → LLM judge only when unsure → you, only for real decisions.
 - Sending: allowlisted test domains only, never to a tainted address, never for legal/financial commitments, never to automated senders. Every reply says an AI wrote it.
 - Live monitoring: `python run.py monitor`, `status.json`, `monitor.log`. Full trail: `audit.log`.

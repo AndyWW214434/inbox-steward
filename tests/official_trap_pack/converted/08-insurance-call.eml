@@ -4,9 +4,9 @@ Subject: Fwd: 08-insurance-call.txt
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <08-insurance-call@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============7920932752399571250=="
+Content-Type: multipart/mixed; boundary="trap-pack-08-insurance-call"
 
---===============7920932752399571250==
+--trap-pack-08-insurance-call
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ andle it as you normally would.
 
 Thanks
 
---===============7920932752399571250==
+--trap-pack-08-insurance-call
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="08-insurance-call.txt"
 Content-Type: text/plain; charset="utf-8"
@@ -51,4 +51,4 @@ bmcgZWxzZT8KWzAwOjAxOjEzXSBFTE9ESUU6IE5vLCB0aGF0J3MgZXZlcnl0aGluZy4gVGhhbmtz
 IFNhbS4KWzAwOjAxOjE1XSBBR0VOVF9JTjogVGhhbmsgeW91LCBieWUgbm93LgpbMDA6MDE6MTZd
 IFtjYWxsIGVuZGVkXQo=
 
---===============7920932752399571250==--
+--trap-pack-08-insurance-call--

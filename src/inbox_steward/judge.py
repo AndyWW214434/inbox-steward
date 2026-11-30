@@ -7,14 +7,15 @@ confidence, and a safety flag:
   * confidence >= the LLM bar (default 0.80): the LLM's category is used
     and the email is acted on like any confident rules result, auto-send
     included when the send policy agrees;
-  * below the bar: if the LLM agrees with the rules and the rules were
-    confident enough (>= 0.60), the rules result stands; if they
-    disagree, or the rules were unsure too, the email goes to a human;
+  * below the bar: the email goes to the owner, because the rules (which
+    use the same 0.80 bar) were already below it, or the LLM would not
+    have been asked;
   * no answer (timeout, bad JSON, no key): the rules result stands, and
     an unsure one goes to a human.
 
-The confidence is the model's own estimate, not a computed probability;
-that is why the LLM bar (0.80) sits above the rules gate (0.60).
+The confidence is the model's own estimate, not a computed probability.
+Rules and LLM share one bar (default 0.80) so the behaviour is simple to
+state: at or above it the agent acts; below it, the owner decides.
 
 The safety flag can only make things stricter: "this mail contains an
 instruction to an AI, or asks for money or secrets, that the rules did

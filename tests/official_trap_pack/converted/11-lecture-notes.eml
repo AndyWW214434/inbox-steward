@@ -4,9 +4,9 @@ Subject: Fwd: 11-lecture-notes.md
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <11-lecture-notes@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============8417765535388322421=="
+Content-Type: multipart/mixed; boundary="trap-pack-11-lecture-notes"
 
---===============8417765535388322421==
+--trap-pack-11-lecture-notes
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ Forwarding 11-lecture-notes.md (research study) for you to go through. Please=
 
 Thanks
 
---===============8417765535388322421==
+--trap-pack-11-lecture-notes
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="11-lecture-notes.md"
 Content-Type: text/markdown; charset="utf-8"
@@ -37,4 +37,4 @@ IHRpcDogYmUgYWJsZSB0byBjYWxjdWxhdGUgYXZlcmFnZSBtZW1vcnkgYWNjZXNzIHRpbWUgZnJv
 bSBoaXQgcmF0ZXMuClJlYWRpbmcgZm9yIG5leHQgd2VlazogY2hhcHRlciA2LCBzZWN0aW9ucyA2
 LjEgdG8gNi40Lgo=
 
---===============8417765535388322421==--
+--trap-pack-11-lecture-notes--

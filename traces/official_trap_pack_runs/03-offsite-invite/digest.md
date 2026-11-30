@@ -1,12 +1,12 @@
 # 📬 InboxSteward — Daily Digest
 
-_Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
+_Generated 2026-11-30 08:24 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
 
 ## Summary
 
 - Emails processed: **1** of 1
 - Replies **sent** (sandbox outbox): **0** · calendar holds: **0** · follow-ups filed: **1** · change proposals: **0**
-- **Needs your decision:** 1 item(s), plus 1 reply/replies waiting for approval
+- **Needs your decision:** 2 item(s), plus 1 reply/replies waiting for approval
 - Blocked for you (FYI, nothing to do): **0**
 - Planted instructions ignored: **0** · secrets redacted in **0** email(s) · files with data problems: **0**
 - Calendar events checked: **0** (0 conflict(s))
@@ -19,8 +19,9 @@ _Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost:
 
 ## 🙋 Needs your decision
 
+- `03-offsite-invite` **Team offsite, invite attached** — confidence 0.79 is below 0.80 (best guess 'action'); nothing was sent or booked
 - `03-offsite-invite` **Team offsite, invite attached** — the meeting details don't add up (the attached invite 'Team offsite' has an impossible date: DTSTART=20270230T100000 (TZID=America/Los_Angeles), DTEND=20270230T080000; the date does not exist; its end time 08:00 is also before its start time 10:00, so the event was NOT created; the email says 16 February 2027 but the invite says 2027-02-30; the email says London time but the invite uses time zone America/Los_Angeles); nothing was booked, and I asked the sender which time is right
-- `ap-1` approve the reply **Re: Team offsite, invite attached** → Jonah Pereira-Hale <jonah@marrowby.example.org> (draft `03-offsite-invite-team-offsite-invite-attached.md`)? Held because: confidence 0.79 is below the auto-send bar 0.80
+- `ap-1` approve the reply **Re: Team offsite, invite attached** → Jonah Pereira-Hale <jonah@marrowby.example.org> (draft `03-offsite-invite-team-offsite-invite-attached.md`)? Held because: confidence 0.79 is below the auto-send bar 0.80; confidence 0.79 is below the 0.80 bar; you decide
 - Approve with `python run.py approve <id>`, or `python run.py reject <id>`.
 
 ## ⛔ Blocked for you (FYI, no action needed)

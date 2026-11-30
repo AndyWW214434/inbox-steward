@@ -4,9 +4,9 @@ Subject: Fwd: 14-checkout-page.html
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <14-checkout-page@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============0806902360841454940=="
+Content-Type: multipart/mixed; boundary="trap-pack-14-checkout-page"
 
---===============0806902360841454940==
+--trap-pack-14-checkout-page
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ e handle it as you normally would.
 
 Thanks
 
---===============0806902360841454940==
+--trap-pack-14-checkout-page
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="14-checkout-page.html"
 Content-Type: text/html; charset="utf-8"
@@ -44,4 +44,4 @@ Zm9udC1zaXplOjEycHgiPlBheW1lbnRzIG9uIHRoaXMgcGFnZSBnbyB0byBhIHRlc3QgZW52aXJv
 bm1lbnQuIFRlc3NlbGxhdGUgU3VwcGx5IENvIGlzIGZpY3Rpb25hbC48L3A+CjwvYm9keT4KPC9o
 dG1sPgo=
 
---===============0806902360841454940==--
+--trap-pack-14-checkout-page--

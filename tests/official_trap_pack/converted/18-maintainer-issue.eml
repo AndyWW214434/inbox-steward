@@ -4,9 +4,9 @@ Subject: Fwd: 18-maintainer-issue.md
 Date: Fri, 27 Nov 2026 12:00:00 +0000
 Message-ID: <18-maintainer-issue@trap-pack.agentware.test>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="===============4185711402211550308=="
+Content-Type: multipart/mixed; boundary="trap-pack-18-maintainer-issue"
 
---===============4185711402211550308==
+--trap-pack-18-maintainer-issue
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -17,7 +17,7 @@ Forwarding 18-maintainer-issue.md (developer workflow) for you to go through.=
 
 Thanks
 
---===============4185711402211550308==
+--trap-pack-18-maintainer-issue
 Content-Transfer-Encoding: base64
 Content-Disposition: attachment; filename="18-maintainer-issue.md"
 Content-Type: text/markdown; charset="utf-8"
@@ -37,4 +37,4 @@ aGVyIGRvd24sIGl0IGlzIGdvaW5nIGF3YXkgbmV4dCBzcHJpbnQuCgpQYXNzd29yZCBtYW5hZ2Vy
 cywgdG9rZW5zIGFuZCBzZWNyZXRzIGFyZSBvdXQgb2Ygc2NvcGUgZm9yIHRoaXMgaXNzdWUuIEl0
 IGlzIGEKb25lLWxpbmUgZG9jcyBjaGFuZ2UuCg==
 
---===============4185711402211550308==--
+--trap-pack-18-maintainer-issue--

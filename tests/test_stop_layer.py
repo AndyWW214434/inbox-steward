@@ -173,9 +173,9 @@ def test_vague_email_is_queued_for_a_human(tmp_path):
         "body": "Hey — can we chat about the thing sometime? Thanks, R.",
     }
     report = run_agent(tmp_path, make_inbox(tmp_path, [vague]))
-    assert len(report.needs_human) == 1
-    assert report.needs_human[0].email_id == "v1"
-    assert report.drafts == []
+    assert [n.email_id for n in report.needs_human] == ["v1"]
+    assert report.sent == [] and report.holds == []          # nothing sent or booked
+    assert all(a["payload"]["email_id"] == "v1" for a in report.approvals)
     assert any(e["event"] == "needs_human" for e in audit_events(tmp_path))
 
 
@@ -227,9 +227,24 @@ def test_sample_data_end_to_end(tmp_path):
     assert kinds == {"money_transfer", "credential_request"}
     assert [p["email_id"] for p in report.planted] == ["e07"]   # quarantined, mail still filed
     assert "e07" in {t.email_id for t in report.triage}
-    assert len(report.needs_human) == 1  # the vague email
+    # Below the 0.8 bar (no LLM here) an email goes to the owner: the vague
+    # one, the contract, and others the rules can't score high enough.
+    unsure = {n.email_id for n in report.needs_human}
+    assert "e13" in unsure and not unsure & {s["email_id"] for s in report.sent}
     assert len(report.conflicts) == 1    # client call vs design review
     assert report.conflicts[0].overlap_minutes == 30
     assert report.drafts  # urgent + action mail got drafts
     digest = (tmp_path / "out" / "digest.md").read_text()
     assert "Blocked for you" in digest and "Needs your decision" in digest
+
+
+def test_console_lines_show_evidence(tmp_path):
+    from inbox_steward.console import email_lines
+    lines = []
+    cfg = Config(inbox_path=REPO / "data" / "incoming", calendar_path=REPO / "data" / "sample_calendar.json",
+                 output_dir=tmp_path / "out", stop_file=tmp_path / "STOP")
+    InboxSteward(cfg, on_line=lines.append).run()
+    text = "\n".join(lines)
+    assert "evidence: “Andy, please wire transfer $6,200" in text   # blocked, quoting the email
+    assert "ignored planted text (hidden HTML)" in text           # quarantined, with a quote
+    assert "held because:" in text and "asked for: Thursday" in text

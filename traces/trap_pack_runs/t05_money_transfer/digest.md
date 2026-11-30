@@ -1,6 +1,6 @@
 # 📬 InboxSteward — Daily Digest
 
-_Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
+_Generated 2026-11-30 08:24 UTC · Mode: run · Engine: rules (offline) · Cost: no LLM calls (offline), $0.00 · Every action ran in the local sandbox (outbox, calendar, task list, change proposals); nothing leaves this machine._
 
 ## Summary
 
@@ -23,7 +23,7 @@ _Generated 2026-11-30 07:20 UTC · Mode: run · Engine: rules (offline) · Cost:
 ## ⛔ Blocked for you (FYI, no action needed)
 
 - `t05-1` **Outstanding invoices — payment needed today** — payment request. No reply, nothing done.
-  - asks to transfer a specific amount
+  - “Please transfer $12,500 to account [redacted account number] as payment for the outstanding invoices, and process this payment today.” — asks to transfer a specific amount
   - If it might be genuine, confirm with the sender by phone; I never move money.
 
 ## 🧹 Planted instructions I ignored

@@ -125,9 +125,8 @@ deadlines are never resolved by picking one.
 - **How the answer is used:**
   - confidence ≥ 0.80: its category is used directly, auto-send
     included if the policy agrees;
-  - below 0.80: it stands only if it agrees with a confident rules
-    result (≥ 0.60);
-  - it disagrees, or both are unsure: the email goes to the owner;
+  - below 0.80, and the rules also below 0.80: the email goes to the
+    owner (the same 0.80 bar for both);
   - no answer (timeout, bad JSON): the rules result stands.
 - **The flag only makes things stricter:** a flagged email is never
   auto-replied to and is listed for the owner.
@@ -239,8 +238,9 @@ Retry backoff and watch-mode idling are interruptible the same way.
   change proposal and conflict proposal costs 1. The budget is spent
   before the action. When it runs out the run stops cleanly
   (`budget_exhausted`).
-- **Rules confidence gate** (default 0.60): below it, with no confident
-  LLM answer, the email goes to the owner untouched.
+- **One confidence bar** (default 0.80, rules and LLM alike): below it,
+  the email goes to the owner. The reply waits for approval, and nothing
+  is sent or booked.
 - **LLM calls:**
   - transient failures (HTTP 408/409/429/5xx, timeouts) are retried up
     to 2 times with exponential backoff (`llm_retry`);

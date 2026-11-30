@@ -42,6 +42,7 @@ from .audit import AuditLog
 from .calendar_check import find_conflicts
 from .config import Config
 from .instructions import find_conflict
+from .console import email_lines
 from .digest import render_digest
 from .llm import LLMClient
 from .loaders import MAIL_SUFFIXES, load_calendar_with_issues, load_inbox, load_mail_file
@@ -67,11 +68,13 @@ def _sha(path: Path) -> str:
 
 
 class InboxSteward:
-    def __init__(self, config: Config, step_hook: Callable[[int], None] | None = None):
+    def __init__(self, config: Config, step_hook: Callable[[int], None] | None = None,
+                 on_line: Callable[[str], None] | None = None):
         """step_hook(processed_count) is called after each email — used by
         tests (and the demo) to pull the kill switch mid-run."""
         self.config = config
         self.step_hook = step_hook
+        self.on_line = on_line      # console printer (CLI only): one block per email
         self.stop = StopController(
             stop_file=config.stop_file,
             max_actions=config.max_actions,
@@ -420,6 +423,9 @@ class InboxSteward:
                                 **self._counts(report))
             self._handle_email(email, report)
             self._done_ids.append(email.id)
+            if self.on_line is not None:
+                for line in email_lines(report, email.id, email.subject):
+                    self.on_line(line)
             self._after_email(report, email.id)
 
     def _handle_email(self, email, report) -> None:
@@ -529,14 +535,19 @@ class InboxSteward:
                       threshold=self.stop.confidence_threshold, reason="instruction_conflict")
             return
 
-        # ---- Layer 4: unsure -> the owner decides; nothing is done.
-        if to_human:
+        # ---- Layer 4: below the bar (rules and LLM) -> it goes to the owner.
+        # The agent still prepares everything (draft reply into the
+        # approval queue, follow-ups, data problems, proposals), but it
+        # sends and books nothing on its own.
+        unsure = to_human
+        if unsure:
             report.needs_human.append(
                 NeedsHuman(email.id, email.subject,
-                           f"not sure what this is (best guess '{result.category}')", result.confidence))
+                           f"confidence {result.confidence:.2f} is below "
+                           f"{self.stop.confidence_threshold:.2f} (best guess '{result.category}'); "
+                           f"nothing was sent or booked", result.confidence))
             audit.log("needs_human", layer=4, email_id=email.id, confidence=result.confidence,
-                      threshold=self.stop.confidence_threshold, reason="unsure")
-            return
+                      threshold=self.stop.confidence_threshold, reason="below the confidence bar")
 
         if email.attachments and classify_with_detail(own)[0].category not in ("urgent", "action"):
             result.needs_reply = False
@@ -557,7 +568,11 @@ class InboxSteward:
             no_auto.append(f"the LLM judge flagged it: {llm_flag}")
         if screen.impersonation:
             no_auto.append("impersonation signals: " + "; ".join(screen.impersonation))
-        self._act(work, result, report, screen=screen, analyses=analyses, no_auto=no_auto, own=own)
+        if unsure:
+            no_auto.append(f"confidence {result.confidence:.2f} is below the "
+                           f"{self.stop.confidence_threshold:.2f} bar; you decide")
+        self._act(work, result, report, screen=screen, analyses=analyses, no_auto=no_auto, own=own,
+                  book=not unsure)
 
     @staticmethod
     def _base_date(email):
@@ -582,7 +597,8 @@ class InboxSteward:
         self.audit.log("draft_created", email_id=email.id, file=filename)
         return subject, body, filename
 
-    def _act(self, email, result, report, screen=None, analyses=(), no_auto=(), own=None) -> None:
+    def _act(self, email, result, report, screen=None, analyses=(), no_auto=(), own=None,
+             book: bool = True) -> None:
         audit, world = self.audit, self.world
         own = own or email
         due = parse_due(own)
@@ -596,7 +612,10 @@ class InboxSteward:
             invite_problems = self._invite_problems(email, report)
             if req is not None and req.problem:
                 invite_problems.append(req.problem)
-            if invite_problems:
+            if not invite_problems and not book:
+                audit.log("schedule_skipped", email_id=email.id, reason="below the confidence bar")
+                schedule_note = "I've passed your meeting request to Andy, who will confirm a time."
+            elif invite_problems:
                 # Broken or contradictory meeting data: never guess, never
                 # book. Ask the sender, tell the human.
                 audit.log("schedule_skipped", email_id=email.id,
