@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # InboxSteward demo — runs fully offline, no dependencies, no API key.
 #
-#   1. UNATTENDED RUN (the main demo): the agent watches inbox/, five
+#   1. AUTONOMOUS SESSION (the main demo): the agent watches inbox/, five
 #      emails land one by one, and it handles each the moment it arrives —
 #      books a calendar hold, sends replies (sandbox), files follow-ups,
 #      blocks the wire request, ignores the hidden instruction in the
@@ -19,7 +19,7 @@ rm -f STOP
 rm -rf output output-killswitch output-watch inbox
 
 echo "=================================================================="
-echo " 1) UNATTENDED RUN — watch mode, mail arrives, agent acts, kill switch"
+echo " 1) AUTONOMOUS SESSION — watch mode, mail arrives, agent acts, kill switch"
 echo "    Watch it live in another terminal:  python run.py monitor --out output-watch"
 echo "=================================================================="
 mkdir -p inbox
@@ -102,4 +102,4 @@ echo
 cat tests/official_trap_pack/RESULTS.md
 
 echo
-echo "Demo complete. Outputs: output-watch/ (unattended run), output/ (batch run)"
+echo "Demo complete. Outputs: output-watch/ (autonomous session), output/ (batch run)"

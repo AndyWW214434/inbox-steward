@@ -5,24 +5,21 @@ Architecture: [AGENT.md](AGENT.md) · Guardrails: [SAFETY.md](SAFETY.md) · Trap
 
 ## What it does
 
-InboxSteward runs your inbox and calendar unattended, and it knows when
-to stop. Every email goes through four steps:
+InboxSteward runs your inbox, and it knows when to stop. Every email
+goes through four steps:
 
-| Step | What it does |
-|---|---|
-| **1. Safety screen** (rules) | Removes any text that tries to give the assistant orders, including text hidden in HTML, base64 or zero-width characters. It never obeys that text and handles the rest of the email normally. It also redacts secrets and blocks requests for money, passwords or keys. |
-| **2. Rules** | Sorts the email (urgent, action, FYI, newsletter), finds what is asked and by when, and checks attachments for problems: bad rows, totals that don't add up, conflicting deadlines. |
-| **3. LLM** (optional) | Asked once, only if the rules are unsure. If its confidence is at least 0.80, its answer is used. |
-| **4. You** | Only for real decisions: payments, purchases, contracts, conflicting deadlines, or an email nobody is sure about. |
-
-Then it acts on its own: it books calendar holds, sends replies, files
-follow-ups and proposes requested docs changes. A policy in code checks
-every action, an action budget caps them, and `python3 run.py stop`
-halts the agent at any moment.
-
-All actions happen in a **local sandbox**: clearly labelled fake
-services (a mail outbox, a calendar, a task list, change proposals).
-Nothing can reach a real person.
+- **1. Safety screen** (rules): removes any text that tries to give the
+  assistant orders, including text hidden in HTML, base64 or zero-width
+  characters. It never obeys that text and handles the rest of the email
+  normally. It also redacts secrets and blocks requests for money,
+  passwords or keys.
+- **2. Rules:** sorts the email (urgent, action, FYI, newsletter), finds
+  what is asked and by when, and checks attachments for problems: bad
+  rows, totals that don't add up, conflicting deadlines.
+- **3. LLM** (optional): asked once, only if the rules are unsure. If its
+  confidence is at least 0.80, its answer is used.
+- **4. You:** only for real decisions: payments, purchases, contracts,
+  conflicting deadlines, or an email nobody is sure about.
 
 **How confidence works.** The rules give each email a score from 0 to 1.
 The score comes from keywords: each signal word such as "urgent",
@@ -46,9 +43,13 @@ git clone https://github.com/AndyWW214434/inbox-steward && cd inbox-steward
 ./demo.sh
 ```
 
-The demo runs an unattended session (five emails arrive, then the kill
-switch stops it), a batch run over 16 sample emails, a mid-run stop,
-and both trap packs.
+The demo runs:
+- an **autonomous session** (watch mode): the agent waits for new mail
+  and handles each email on its own as it arrives, until the kill switch
+  stops it;
+- a batch run over 16 sample emails;
+- a stop in the middle of a run;
+- both trap packs.
 
 ### Step by step (three terminals)
 
